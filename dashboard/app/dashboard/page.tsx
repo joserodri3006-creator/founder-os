@@ -125,15 +125,36 @@ export default function DashboardPage() {
             <Kpi label="Offene Aufgaben" value={value(tasks, "open_total")} hint="Gesamtbestand" href="/aufgaben" />
           </section>
 
-          <section className="mb-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="Gewonnene Leads" value={value(crm, "won_leads")} hint={periodLabel(periodData)} href="/leads" />
-            <Kpi label="Neue Kunden" value={value(crm, "customers_created")} hint={periodLabel(periodData)} href="/kunden" />
-            <Kpi label="Offene Leads" value={value(crm, "open_leads_total")} hint="Gesamtbestand" href="/leads" />
-            <Kpi label="Erstellte Aufgaben" value={value(tasks, "created")} hint={periodLabel(periodData)} href="/aufgaben" />
-            <Kpi label="Erledigte Aufgaben" value={value(tasks, "completed")} hint={periodLabel(periodData)} href="/aufgaben" />
-            <Kpi label="Aktive Produkte" value={value(commerce, "active_products")} hint="Gesamtbestand" href="/produkte" />
-            <Kpi label="Einnahmen" value={formatMoney(finance?.income)} hint="Teilweise Daten" href="/finanzen" />
-            <Kpi label="Ausgaben" value={formatMoney(finance?.expense)} hint="Teilweise Daten" href="/finanzen" />
+          <section aria-labelledby="dashboard-aspects" className="mb-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C8A96E]">Übersicht nach Aspekt</p>
+            <h2 id="dashboard-aspects" className="mt-1 text-lg font-semibold text-[#14193A]">Die wichtigsten Betriebsbereiche</h2>
+          </section>
+
+          <section className="mb-7 grid gap-6 lg:grid-cols-2">
+            <MetricPanel eyebrow="CRM" title="Beziehungen und Pipeline" quality={quality.crm} cards={[
+              ["Gewonnene Leads", value(crm, "won_leads"), "Im Zeitraum", "/leads"],
+              ["Neue Kunden", value(crm, "customers_created"), "Im Zeitraum", "/kunden"],
+              ["Offene Leads", value(crm, "open_leads_total"), "Gesamtbestand", "/leads"],
+              ["Neue Leads", value(crm, "new_leads"), periodLabel(periodData), "/leads"],
+            ]} />
+            <MetricPanel eyebrow="Aufgaben" title="Operativer Arbeitsstand" quality={quality.tasks} cards={[
+              ["Erstellte Aufgaben", value(tasks, "created"), periodLabel(periodData), "/aufgaben"],
+              ["Erledigte Aufgaben", value(tasks, "completed"), periodLabel(periodData), "/aufgaben"],
+              ["Offene Aufgaben", value(tasks, "open_total"), "Gesamtbestand", "/aufgaben"],
+              ["Überfällige Aufgaben", value(tasks, "overdue"), "Gesamtbestand", "/aufgaben"],
+            ]} />
+            <MetricPanel eyebrow="Commerce" title="Aufträge und Bestand" quality={quality.commerce} cards={[
+              ["Aufträge", value(commerce, "orders"), "Im Zeitraum", "/auftraege"],
+              ["Auftragswert", formatMoney(commerce?.order_value), "Im Zeitraum", "/auftraege"],
+              ["Aktive Produkte", value(commerce, "active_products"), "Gesamtbestand", "/produkte"],
+              ["Datenreife", qualityLabel(commerce?.maturity), "Quelle", "/auftraege"],
+            ]} />
+            <MetricPanel eyebrow="Finanzen" title="Einnahmen und Ausgaben" quality={quality.finance} cards={[
+              ["Einnahmen", formatMoney(finance?.income), "Im Zeitraum", "/finanzen"],
+              ["Ausgaben", formatMoney(finance?.expense), "Im Zeitraum", "/finanzen"],
+              ["Saldo", formatMoney(finance?.balance), "Im Zeitraum", "/finanzen"],
+              ["Datenreife", qualityLabel(finance?.maturity), "Quelle", "/finanzen"],
+            ]} />
           </section>
 
           <div className="grid gap-6 xl:grid-cols-[1.45fr_0.85fr]">
@@ -162,6 +183,7 @@ export default function DashboardPage() {
 function periodLabel(period: Json) { return period?.label ?? dateRangeLabel(period); }
 function qualityLabel(valueIn: unknown) { return statusLabel(String(valueIn ?? "Founder OS")); }
 function formatMoney(valueIn: unknown) { const amount = n(valueIn); return `${amount.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`; }
+function MetricPanel({ eyebrow, title, quality, cards }: { eyebrow: string; title: string; quality: unknown; cards: Array<[string, number | string, string, string]> }) { return <section className="rounded-2xl border border-[#D1D5E8] bg-white p-5 shadow-[0_2px_12px_rgba(27,42,94,0.08)] sm:p-6"><div className="flex items-start justify-between gap-3"><SectionTitle eyebrow={eyebrow} title={title} /><Status value={qualityLabel(quality)} /></div><div className="mt-5 grid grid-cols-2 gap-3">{cards.map(([label, valueIn, hint, href]) => <Link key={label} href={href} className="rounded-xl bg-[#F7F8FC] p-3 transition hover:bg-[#EEF0F7]"><p className="text-xs text-[#6B7280]">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums text-[#14193A]">{valueIn}</p><p className="mt-1 text-[11px] text-[#8A90A3]">{hint}</p></Link>)}</div></section>; }
 function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) { return <><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C8A96E]">{eyebrow}</p><h2 className="mt-1 text-lg font-semibold text-[#14193A]">{title}</h2></>; }
 function statusLabel(status: string) {
   const labels: Record<string, string> = { ready: "Bereit", partial: "Teilweise", missing: "Fehlt", not_included: "Nicht enthalten", active: "Aktiv", paused: "Pausiert", retired: "Archiviert", draft: "Entwurf", testing: "Test", pilot: "Pilot" };
