@@ -43,6 +43,7 @@ const VENTURE_SCOPED_LIST_PATHS = new Set([
   "/api/drafts",
   "/api/produkte",
   "/api/tasks",
+  "/api/ziele",
 ]);
 
 function startsWithAny(pathname: string, prefixes: string[]) {

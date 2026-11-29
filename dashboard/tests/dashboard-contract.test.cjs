@@ -67,3 +67,15 @@ test('dashboard migration adds the full period, trend and agent contract', () =>
   assert.match(migration, /'trend', tj\.trend/);
   assert.match(migration, /customers_venture_created_idx/);
 });
+
+test('goal management exposes editable periods, hierarchy, source status and variance', () => {
+  const page = readDashboard('app/ziele/page.tsx');
+  const route = readDashboard('app/api/ziele/route.ts');
+  const migration = readRepo('supabase/migrations/20261130090000_goals.sql');
+  for (const value of ['Woche', 'Monat', 'Quartal', 'Jahr', 'Soll', 'Ist', 'Abweichung', 'Zielerreichung']) assert.match(page, new RegExp(value));
+  assert.match(route, /goal_metric_value/);
+  assert.match(route, /manual_actual_value/);
+  assert.match(migration, /parent_goal_id/);
+  assert.match(migration, /goal_actuals/);
+  assert.match(migration, /period_type/);
+});
