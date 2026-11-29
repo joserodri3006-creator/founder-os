@@ -51,7 +51,7 @@ function getDateRange(period: Period, asOf: string): DateRange {
 }
 
 function env(name: string) {
-  return process.env[name]?.trim() || "";
+  return process.env[name]?.trim().replace(/^['"]|['"]$/g, "") || "";
 }
 
 function metric(row: ReportRow | undefined, index: number) {
@@ -60,12 +60,12 @@ function metric(row: ReportRow | undefined, index: number) {
 
 function getPropertyId(venture: string) {
   const envName = PROPERTY_ENV[venture];
-  return envName ? env(envName) || PROPERTY_DEFAULTS[venture] || "" : "";
+  return envName ? (env(envName) || PROPERTY_DEFAULTS[venture] || "").replace(/^properties\//, "") : "";
 }
 
 async function getAccessToken() {
-  const clientId = env("GOOGLE_CLIENT_ID");
-  const clientSecret = env("GOOGLE_CLIENT_SECRET");
+  const clientId = env("GOOGLE_ANALYTICS_CLIENT_ID") || env("GOOGLE_CLIENT_ID");
+  const clientSecret = env("GOOGLE_ANALYTICS_CLIENT_SECRET") || env("GOOGLE_CLIENT_SECRET");
   const refreshToken = env("GOOGLE_ANALYTICS_REFRESH_TOKEN") || env("GOOGLE_REFRESH_TOKEN");
   if (!clientId || !clientSecret || !refreshToken) return null;
 
@@ -105,6 +105,7 @@ async function runReport(accessToken: string, propertyId: string, range: DateRan
       ],
       orderBys: [{ dimension: { dimensionName: "date" } }],
       limit: 1000,
+      metricAggregations: ["TOTAL"],
     }),
     cache: "no-store",
   });
@@ -144,6 +145,8 @@ export async function GET(req: NextRequest) {
     const report = await runReport(accessToken, propertyId, range);
     const rows = report.rows ?? [];
     const total = report.totals?.[0];
+    const aggregate = (index: number) => total ? metric(total, index) : rows.reduce((sum, row) => sum + metric(row, index), 0);
+    const engagementRate = total ? metric(total, 4) : rows.reduce((weighted, row) => weighted + metric(row, 4) * metric(row, 2), 0) / Math.max(1, rows.reduce((sum, row) => sum + metric(row, 2), 0));
     const trend = rows.map((row) => ({
       date: row.dimensionValues?.[0]?.value ?? "",
       users: metric(row, 0),
@@ -160,11 +163,11 @@ export async function GET(req: NextRequest) {
       propertyId,
       period: range,
       summary: {
-        users: metric(total, 0),
-        newUsers: metric(total, 1),
-        sessions: metric(total, 2),
-        pageViews: metric(total, 3),
-        engagementRate: metric(total, 4),
+        users: aggregate(0),
+        newUsers: aggregate(1),
+        sessions: aggregate(2),
+        pageViews: aggregate(3),
+        engagementRate,
       },
       trend,
     }, { headers: { "cache-control": "private, max-age=900, stale-while-revalidate=3600" } });
