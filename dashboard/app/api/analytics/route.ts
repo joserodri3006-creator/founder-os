@@ -86,7 +86,9 @@ async function getAccessToken() {
   return body.access_token;
 }
 
-async function runReport(accessToken: string, propertyId: string, range: DateRange) {
+type Report = { rows?: ReportRow[]; totals?: ReportRow[] };
+
+async function runReport(accessToken: string, propertyId: string, range: DateRange, dimension: string, metrics: string[], orderByMetric?: string): Promise<Report> {
   const response = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${encodeURIComponent(propertyId)}:runReport`, {
     method: "POST",
     headers: {
@@ -95,15 +97,9 @@ async function runReport(accessToken: string, propertyId: string, range: DateRan
     },
     body: JSON.stringify({
       dateRanges: [{ startDate: range.start, endDate: range.end }],
-      dimensions: [{ name: "date" }],
-      metrics: [
-        { name: "totalUsers" },
-        { name: "newUsers" },
-        { name: "sessions" },
-        { name: "screenPageViews" },
-        { name: "engagementRate" },
-      ],
-      orderBys: [{ dimension: { dimensionName: "date" } }],
+      dimensions: [{ name: dimension }],
+      metrics: metrics.map((name) => ({ name })),
+      orderBys: orderByMetric ? [{ metric: { metricName: orderByMetric }, desc: true }] : [{ dimension: { dimensionName: dimension } }],
       limit: 1000,
       metricAggregations: ["TOTAL"],
     }),
@@ -113,7 +109,7 @@ async function runReport(accessToken: string, propertyId: string, range: DateRan
     const detail = await response.text();
     throw new Error(`Google Analytics report failed (${response.status}): ${detail.slice(0, 240)}`);
   }
-  return response.json() as Promise<{ rows?: ReportRow[]; totals?: ReportRow[] }>;
+  return response.json() as Promise<Report>;
 }
 
 export async function GET(req: NextRequest) {
@@ -142,7 +138,16 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ configured: false, status: "not_configured", reason: "Google Analytics credentials are not configured", venture, propertyId, period: range, summary: null, trend: [] }, { headers: { "cache-control": "private, max-age=300" } });
     }
 
-    const report = await runReport(accessToken, propertyId, range);
+    const [dailyResult, sourceResult, countryResult] = await Promise.allSettled([
+      runReport(accessToken, propertyId, range, "date", ["totalUsers", "newUsers", "sessions", "screenPageViews", "engagementRate"]),
+      runReport(accessToken, propertyId, range, "sessionSourceMedium", ["totalUsers", "sessions", "screenPageViews"], "sessions"),
+      runReport(accessToken, propertyId, range, "country", ["totalUsers", "sessions", "screenPageViews"], "sessions"),
+    ]);
+    if (dailyResult.status === "rejected") throw dailyResult.reason;
+    if (sourceResult.status === "rejected") console.error("analytics source report:", sourceResult.reason);
+    if (countryResult.status === "rejected") console.error("analytics country report:", countryResult.reason);
+
+    const report = dailyResult.value;
     const rows = report.rows ?? [];
     const total = report.totals?.[0];
     const aggregate = (index: number) => total ? metric(total, index) : rows.reduce((sum, row) => sum + metric(row, index), 0);
@@ -155,6 +160,14 @@ export async function GET(req: NextRequest) {
       pageViews: metric(row, 3),
       engagementRate: metric(row, 4),
     }));
+    const breakdown = (result: PromiseSettledResult<Report>) => result.status === "fulfilled"
+      ? (result.value.rows ?? []).map((row) => ({
+        name: row.dimensionValues?.[0]?.value || "(nicht zugeordnet)",
+        users: metric(row, 0),
+        sessions: metric(row, 1),
+        pageViews: metric(row, 2),
+      })).slice(0, 8)
+      : [];
 
     return NextResponse.json({
       configured: true,
@@ -170,6 +183,8 @@ export async function GET(req: NextRequest) {
         engagementRate,
       },
       trend,
+      sources: breakdown(sourceResult),
+      countries: breakdown(countryResult),
     }, { headers: { "cache-control": "private, max-age=900, stale-while-revalidate=3600" } });
   } catch (error) {
     console.error("analytics route:", error instanceof Error ? error.message : error);

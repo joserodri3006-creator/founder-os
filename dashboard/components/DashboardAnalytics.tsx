@@ -11,12 +11,16 @@ type TrendPoint = {
   engagementRate: number;
 };
 
+type BreakdownPoint = { name: string; users: number; sessions: number; pageViews: number };
+
 type AnalyticsData = {
   configured?: boolean;
   status?: "ready" | "no_data" | "not_configured" | "error";
   period?: { start?: string; end?: string; label?: string };
   summary?: { users: number; newUsers: number; sessions: number; pageViews: number; engagementRate: number } | null;
   trend?: TrendPoint[];
+  sources?: BreakdownPoint[];
+  countries?: BreakdownPoint[];
 };
 
 function numberLabel(value: number | undefined) {
@@ -82,6 +86,10 @@ export function DashboardAnalytics({ data, loading, error }: { data: AnalyticsDa
               <p className="mt-1 text-xs text-[#8A90A3]">Serverseitig abgerufen und nicht im Browser exponiert</p>
             </div>
           </div>
+          <div className="mt-6 grid gap-5 lg:grid-cols-2">
+            <BreakdownList title="Traffic-Quellen" subtitle="Quelle / Medium nach Sitzungen" items={data?.sources ?? []} />
+            <BreakdownList title="Geografie" subtitle="Länder nach Sitzungen" items={data?.countries ?? []} />
+          </div>
         </>
       )}
     </section>
@@ -90,4 +98,11 @@ export function DashboardAnalytics({ data, loading, error }: { data: AnalyticsDa
 
 function AnalyticsMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-xl bg-[#F7F8FC] p-3"><p className="text-xs text-[#6B7280]">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums text-[#14193A]">{value}</p></div>;
+}
+
+function BreakdownList({ title, subtitle, items }: { title: string; subtitle: string; items: BreakdownPoint[] }) {
+  return <div className="rounded-xl border border-[#EEF0F7] bg-[#FBFBFD] p-4">
+    <div className="flex items-baseline justify-between gap-3"><div><h3 className="font-semibold text-[#14193A]">{title}</h3><p className="mt-1 text-[11px] text-[#8A90A3]">{subtitle}</p></div><span className="text-[11px] font-semibold uppercase tracking-wide text-[#C8A96E]">GA4</span></div>
+    {items.length ? <div className="mt-4 divide-y divide-[#EEF0F7]">{items.map((item) => <div key={item.name} className="flex items-center justify-between gap-3 py-2.5 text-sm"><span className="min-w-0 truncate text-[#374151]" title={item.name}>{item.name}</span><span className="shrink-0 text-right text-xs text-[#6B7280]">{numberLabel(item.sessions)} Sitzungen<br /><span className="text-[10px] text-[#8A90A3]">{numberLabel(item.users)} Besucher</span></span></div>)}</div> : <p className="mt-4 rounded-lg bg-white px-3 py-4 text-center text-sm text-[#6B7280]">Keine Daten im Zeitraum</p>}
+  </div>;
 }
