@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useVenture } from "@/context/VentureContext";
 import { getVenture } from "@/lib/ventures";
+import { DashboardAnalytics } from "@/components/DashboardAnalytics";
 
 type Period = "week" | "month" | "quarter" | "year";
 type Json = Record<string, any>;
@@ -22,9 +23,6 @@ function value(group: Json | undefined, ...keys: string[]) {
   let current: any = group;
   for (const key of keys) current = current?.[key];
   return n(current);
-}
-function euro(valueInCents: number) {
-  return `${(valueInCents / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`;
 }
 function dateLabel(valueIn: unknown) {
   if (!valueIn) return "—";
@@ -57,6 +55,9 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
+  const [analyticsData, setAnalyticsData] = useState<Json | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!venture) return;
@@ -80,6 +81,23 @@ export default function DashboardPage() {
       })
       .finally(() => { window.clearTimeout(timeout); setLoading(false); });
     return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [venture, period, asOf, reloadKey]);
+
+  useEffect(() => {
+    if (!venture) return;
+    const controller = new AbortController();
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    fetch(`/api/analytics?venture=${encodeURIComponent(venture)}&period=${period}&as_of=${asOf}`, { signal: controller.signal })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? "Analyticsdaten konnten nicht geladen werden");
+        return body;
+      })
+      .then(setAnalyticsData)
+      .catch((reason) => { if (reason.name !== "AbortError") setAnalyticsError(reason.message); })
+      .finally(() => { if (!controller.signal.aborted) setAnalyticsLoading(false); });
+    return () => controller.abort();
   }, [venture, period, asOf, reloadKey]);
 
   const meta = getVenture(venture ?? "");
@@ -124,6 +142,8 @@ export default function DashboardPage() {
             <Kpi label="Auftragswert" value={formatMoney(commerce?.order_value)} hint={qualityLabel(quality.commerce)} href="/auftraege" />
             <Kpi label="Offene Aufgaben" value={value(tasks, "open_total")} hint="Gesamtbestand" href="/aufgaben" />
           </section>
+
+          <DashboardAnalytics data={analyticsData} loading={analyticsLoading} error={analyticsError} />
 
           <section aria-labelledby="dashboard-aspects" className="mb-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C8A96E]">Übersicht nach Aspekt</p>
