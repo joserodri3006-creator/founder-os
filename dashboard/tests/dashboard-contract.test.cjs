@@ -34,6 +34,24 @@ test('dashboard exposes the agreed business and agent metrics', () => {
   assert.match(page, /last_run_at/);
 });
 
+test('dashboard renders freshness and distinguishes zero from unavailable data', () => {
+  const page = readDashboard('app/dashboard/page.tsx');
+  assert.match(page, /sources = quality\.sources/);
+  assert.match(page, /updated_at/);
+  assert.match(page, /Nicht verfügbar/);
+  assert.match(page, /valueState/);
+});
+
+test('dashboard RPC exposes source-level status and agent run statistics', () => {
+  const migration = readRepo('supabase/migrations/20261127234027_align_dashboard_contract.sql');
+  assert.match(migration, /'sources', jsonb_build_object/);
+  assert.match(migration, /'updated_at'/);
+  assert.match(migration, /'missing'/);
+  assert.match(migration, /avg_duration_ms/);
+  assert.match(migration, /orders_venture_created_idx/);
+  assert.match(migration, /finance_entries_venture_date_type_idx/);
+});
+
 test('agent API uses the authenticated Supabase client and RLS', () => {
   const route = readDashboard('app/api/agenten/route.ts');
   assert.match(route, /createClient/);

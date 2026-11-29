@@ -169,9 +169,11 @@ export async function GET(req: NextRequest) {
       })).slice(0, 8)
       : [];
 
+    const retrievedAt = new Date().toISOString();
     return NextResponse.json({
       configured: true,
       status: rows.length ? "ready" : "no_data",
+      updated_at: retrievedAt,
       venture,
       propertyId,
       period: range,
@@ -188,6 +190,6 @@ export async function GET(req: NextRequest) {
     }, { headers: { "cache-control": "private, max-age=900, stale-while-revalidate=3600" } });
   } catch (error) {
     console.error("analytics route:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ configured: true, status: "error", venture, propertyId, period: range, summary: null, trend: [], error: "Analyticsdaten konnten nicht geladen werden" }, { status: 502, headers: { "cache-control": "private, max-age=60" } });
+    return NextResponse.json({ configured: true, status: "error", venture, propertyId, period: range, summary: null, trend: [], updated_at: new Date().toISOString(), error: "Analyticsdaten konnten nicht geladen werden" }, { status: 502, headers: { "cache-control": "private, max-age=60" } });
   }
 }

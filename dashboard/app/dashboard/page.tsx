@@ -24,6 +24,20 @@ function value(group: Json | undefined, ...keys: string[]) {
   for (const key of keys) current = current?.[key];
   return n(current);
 }
+function valueState(group: Json | undefined, key: string, source: Json | undefined) {
+  const status = String(source?.status ?? "missing");
+  if (!group || group[key] === null || group[key] === undefined || ["missing", "error", "not_configured", "no_data"].includes(status)) return "Nicht verfügbar";
+  return n(group[key]);
+}
+function formatMoneyState(group: Json | undefined, key: string, source: Json | undefined) {
+  const result = valueState(group, key, source);
+  return typeof result === "number" ? formatMoney(result) : result;
+}
+function dateTimeLabel(valueIn: unknown) {
+  if (!valueIn) return "—";
+  const date = new Date(String(valueIn));
+  return Number.isNaN(date.getTime()) ? String(valueIn) : date.toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+}
 function dateLabel(valueIn: unknown) {
   if (!valueIn) return "—";
   const date = new Date(String(valueIn));
@@ -108,6 +122,7 @@ export default function DashboardPage() {
   const finance = data?.finance;
   const agents = data?.agents ?? {};
   const quality = data?.data_quality ?? {};
+  const sources = quality.sources ?? {};
   const agentList = Array.isArray(agents.items) ? agents.items : Array.isArray(agents.list) ? agents.list : [];
   const trend = Array.isArray(data?.trend) ? data.trend : Array.isArray(data?.series) ? data.series : [];
   const maxTrend = Math.max(1, ...trend.map((item: Json) => Math.max(n(item.leads), n(item.orders), n(item.value))));
@@ -137,10 +152,10 @@ export default function DashboardPage() {
       {!loading && !error && data && (
         <>
           <section className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Kpi label="Neue Leads" value={value(crm, "new_leads")} hint={periodLabel(periodData)} href="/leads" />
-            <Kpi label="Aufträge" value={value(commerce, "orders")} hint={qualityLabel(quality.commerce)} href="/auftraege" />
-            <Kpi label="Auftragswert" value={formatMoney(commerce?.order_value)} hint={qualityLabel(quality.commerce)} href="/auftraege" />
-            <Kpi label="Offene Aufgaben" value={value(tasks, "open_total")} hint="Gesamtbestand" href="/aufgaben" />
+            <Kpi label="Neue Leads" value={valueState(crm, "new_leads", sources.crm)} hint={periodLabel(periodData)} href="/leads" />
+            <Kpi label="Aufträge" value={valueState(commerce, "orders", sources.orders)} hint={qualityLabel(quality.commerce)} href="/auftraege" />
+            <Kpi label="Auftragswert" value={formatMoneyState(commerce, "order_value", sources.orders)} hint={qualityLabel(quality.commerce)} href="/auftraege" />
+            <Kpi label="Offene Aufgaben" value={valueState(tasks, "open_total", sources.tasks)} hint="Gesamtbestand" href="/aufgaben" />
           </section>
 
           <DashboardAnalytics data={analyticsData} loading={analyticsLoading} error={analyticsError} />
@@ -152,27 +167,27 @@ export default function DashboardPage() {
 
           <section className="mb-7 grid gap-6 lg:grid-cols-2">
             <MetricPanel eyebrow="CRM" title="Beziehungen und Pipeline" quality={quality.crm} cards={[
-              ["Gewonnene Leads", value(crm, "won_leads"), "Im Zeitraum", "/leads"],
-              ["Neue Kunden", value(crm, "customers_created"), "Im Zeitraum", "/kunden"],
-              ["Offene Leads", value(crm, "open_leads_total"), "Gesamtbestand", "/leads"],
-              ["Neue Leads", value(crm, "new_leads"), periodLabel(periodData), "/leads"],
+              ["Gewonnene Leads", valueState(crm, "won_leads", sources.crm), "Im Zeitraum", "/leads"],
+              ["Neue Kunden", valueState(crm, "customers_created", sources.crm), "Im Zeitraum", "/kunden"],
+              ["Offene Leads", valueState(crm, "open_leads_total", sources.crm), "Gesamtbestand", "/leads"],
+              ["Neue Leads", valueState(crm, "new_leads", sources.crm), periodLabel(periodData), "/leads"],
             ]} />
             <MetricPanel eyebrow="Aufgaben" title="Operativer Arbeitsstand" quality={quality.tasks} cards={[
-              ["Erstellte Aufgaben", value(tasks, "created"), periodLabel(periodData), "/aufgaben"],
-              ["Erledigte Aufgaben", value(tasks, "completed"), periodLabel(periodData), "/aufgaben"],
-              ["Offene Aufgaben", value(tasks, "open_total"), "Gesamtbestand", "/aufgaben"],
-              ["Überfällige Aufgaben", value(tasks, "overdue"), "Gesamtbestand", "/aufgaben"],
+              ["Erstellte Aufgaben", valueState(tasks, "created", sources.tasks), periodLabel(periodData), "/aufgaben"],
+              ["Erledigte Aufgaben", valueState(tasks, "completed", sources.tasks), periodLabel(periodData), "/aufgaben"],
+              ["Offene Aufgaben", valueState(tasks, "open_total", sources.tasks), "Gesamtbestand", "/aufgaben"],
+              ["Überfällige Aufgaben", valueState(tasks, "overdue", sources.tasks), "Gesamtbestand", "/aufgaben"],
             ]} />
             <MetricPanel eyebrow="Commerce" title="Aufträge und Bestand" quality={quality.commerce} cards={[
-              ["Aufträge", value(commerce, "orders"), "Im Zeitraum", "/auftraege"],
-              ["Auftragswert", formatMoney(commerce?.order_value), "Im Zeitraum", "/auftraege"],
-              ["Aktive Produkte", value(commerce, "active_products"), "Gesamtbestand", "/produkte"],
+              ["Aufträge", valueState(commerce, "orders", sources.orders), "Im Zeitraum", "/auftraege"],
+              ["Auftragswert", formatMoneyState(commerce, "order_value", sources.orders), "Im Zeitraum", "/auftraege"],
+              ["Aktive Produkte", valueState(commerce, "active_products", sources.products), "Gesamtbestand", "/produkte"],
               ["Datenreife", qualityLabel(commerce?.maturity), "Quelle", "/auftraege"],
             ]} />
             <MetricPanel eyebrow="Finanzen" title="Einnahmen und Ausgaben" quality={quality.finance} cards={[
-              ["Einnahmen", formatMoney(finance?.income), "Im Zeitraum", "/finanzen"],
-              ["Ausgaben", formatMoney(finance?.expense), "Im Zeitraum", "/finanzen"],
-              ["Saldo", formatMoney(finance?.balance), "Im Zeitraum", "/finanzen"],
+              ["Einnahmen", formatMoneyState(finance, "income", sources.finance), "Im Zeitraum", "/finanzen"],
+              ["Ausgaben", formatMoneyState(finance, "expense", sources.finance), "Im Zeitraum", "/finanzen"],
+              ["Saldo", formatMoneyState(finance, "balance", sources.finance), "Im Zeitraum", "/finanzen"],
               ["Datenreife", qualityLabel(finance?.maturity), "Quelle", "/finanzen"],
             ]} />
           </section>
@@ -185,7 +200,7 @@ export default function DashboardPage() {
             </section>
 
             <section className="rounded-2xl border border-[#D1D5E8] bg-white p-5 shadow-[0_2px_12px_rgba(27,42,94,0.08)] sm:p-6"><SectionTitle eyebrow="Datenqualität" title="Quellenstatus" />
-              <div className="mt-5 space-y-3">{[["CRM", quality.crm ?? "ready"], ["Aufträge", quality.commerce ?? quality.orders], ["Finanzen", quality.finance], ["WooCommerce", quality.woocommerce ?? (quality.woocommerce_included ? "ready" : "not_included")]].map(([label, status]) => <div key={String(label)} className="flex items-center justify-between border-b border-[#F0F2F8] pb-3 text-sm"><span className="text-[#374151]">{label}</span><Status value={String(status ?? "ready")} /></div>)}</div>
+              <div className="mt-5 space-y-3">{Object.entries(sources).map(([name, source]: [string, any]) => <div key={name} className="border-b border-[#F0F2F8] pb-3 text-sm"><div className="flex items-center justify-between gap-3"><span className="text-[#374151]">{{ crm: "CRM", tasks: "Aufgaben", orders: "Aufträge", products: "Produkte", finance: "Finanzen", agents: "Agenten" }[name] ?? name}</span><Status value={String(source?.status ?? "missing")} /></div><p className="mt-1 text-xs text-[#8A90A3]">{source?.reason ?? "Quelle nicht verfügbar"}{source?.updated_at ? ` · Letzte Aktualisierung: ${dateTimeLabel(source.updated_at)}` : " · Keine Aktualisierung bekannt"}</p></div>)}{!Object.keys(sources).length && <p className="text-sm text-[#B91C1C]">Quellenstatus nicht verfügbar</p>}</div>
             </section>
           </div>
 
@@ -206,10 +221,10 @@ function formatMoney(valueIn: unknown) { const amount = n(valueIn); return `${am
 function MetricPanel({ eyebrow, title, quality, cards }: { eyebrow: string; title: string; quality: unknown; cards: Array<[string, number | string, string, string]> }) { return <section className="rounded-2xl border border-[#D1D5E8] bg-white p-5 shadow-[0_2px_12px_rgba(27,42,94,0.08)] sm:p-6"><div className="flex items-start justify-between gap-3"><SectionTitle eyebrow={eyebrow} title={title} /><Status value={qualityLabel(quality)} /></div><div className="mt-5 grid grid-cols-2 gap-3">{cards.map(([label, valueIn, hint, href]) => <Link key={label} href={href} className="rounded-xl bg-[#F7F8FC] p-3 transition hover:bg-[#EEF0F7]"><p className="text-xs text-[#6B7280]">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums text-[#14193A]">{valueIn}</p><p className="mt-1 text-[11px] text-[#8A90A3]">{hint}</p></Link>)}</div></section>; }
 function SectionTitle({ eyebrow, title }: { eyebrow: string; title: string }) { return <><p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C8A96E]">{eyebrow}</p><h2 className="mt-1 text-lg font-semibold text-[#14193A]">{title}</h2></>; }
 function statusLabel(status: string) {
-  const labels: Record<string, string> = { ready: "Bereit", partial: "Teilweise", missing: "Fehlt", not_included: "Nicht enthalten", active: "Aktiv", paused: "Pausiert", retired: "Archiviert", draft: "Entwurf", testing: "Test", pilot: "Pilot" };
+  const labels: Record<string, string> = { ready: "Bereit", partial: "Teilweise", missing: "Fehlt", no_data: "Keine Daten", error: "Fehler", not_configured: "Nicht konfiguriert", not_included: "Nicht enthalten", active: "Aktiv", paused: "Pausiert", retired: "Archiviert", draft: "Entwurf", testing: "Test", pilot: "Pilot" };
   return labels[status.toLowerCase()] ?? status;
 }
 function agentTypeLabel(type: unknown) { return ({ ai_agent: "KI-Agent", manager_agent: "Manager-Agent", script: "Script", worker: "Worker", automation: "Automation" } as Record<string, string>)[String(type)] ?? String(type ?? "Agent"); }
-function Status({ value: status }: { value: string }) { const partial = /teil|partial|fehl|missing/i.test(status); return <span className={`inline-flex w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${partial ? "bg-[#FFF7E8] text-[#A16207]" : "bg-[#EEF0F7] text-[#1B2A5E]"}`}>{statusLabel(status)}</span>; }
+function Status({ value: status }: { value: string }) { const partial = /teil|partial|fehl|missing|no_data|error|not_configured/i.test(status); return <span className={`inline-flex w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${partial ? "bg-[#FFF7E8] text-[#A16207]" : "bg-[#EEF0F7] text-[#1B2A5E]"}`}>{statusLabel(status)}</span>; }
 function Kpi({ label, value: metric, hint, href }: { label: string; value: number | string; hint: string; href: string }) { return <Link href={href} className="block overflow-hidden rounded-2xl border border-[#D1D5E8] bg-white shadow-[0_2px_12px_rgba(27,42,94,0.08)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(27,42,94,0.14)]"><div className="h-[3px] bg-gradient-to-r from-[#C8A96E] to-[#D4B97E]" /><div className="p-4 sm:p-5"><p className="text-xs font-medium text-[#6B7280]">{label}</p><p className="mt-3 text-2xl font-bold tabular-nums text-[#14193A]">{metric}</p><p className="mt-1 text-xs text-[#8A90A3]">{hint}</p></div></Link>; }
 function DashboardSkeleton() { return <div className="space-y-6" aria-label="Dashboard lädt"><div className="h-16 animate-pulse rounded-xl bg-[#EEF0F7]" /><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[1,2,3,4].map((x) => <div key={x} className="h-32 animate-pulse rounded-2xl bg-[#EEF0F7]" />)}</div><div className="h-64 animate-pulse rounded-2xl bg-[#EEF0F7]" /></div>; }

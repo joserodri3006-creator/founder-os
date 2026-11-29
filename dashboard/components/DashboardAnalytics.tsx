@@ -21,10 +21,14 @@ type AnalyticsData = {
   trend?: TrendPoint[];
   sources?: BreakdownPoint[];
   countries?: BreakdownPoint[];
+  updated_at?: string;
 };
 
 function numberLabel(value: number | undefined) {
   return (value ?? 0).toLocaleString("de-DE");
+}
+function metricLabel(data: AnalyticsData | null, value: number | undefined) {
+  return data?.status === "ready" ? numberLabel(value) : "Nicht verfügbar";
 }
 
 function percentLabel(value: number | undefined) {
@@ -55,7 +59,7 @@ export function DashboardAnalytics({ data, loading, error }: { data: AnalyticsDa
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C8A96E]">Website</p>
           <h2 id="website-analytics" className="mt-1 text-lg font-semibold text-[#14193A]">Besucher und Website-Analytics</h2>
-          <p className="mt-1 text-xs text-[#8A90A3]">{data?.period?.label ?? "GA4-Daten für den ausgewählten Zeitraum"}</p>
+          <p className="mt-1 text-xs text-[#8A90A3]">{data?.period?.label ?? "GA4-Daten für den ausgewählten Zeitraum"}{data?.updated_at ? ` · Aktualisiert ${new Date(data.updated_at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}` : ""}</p>
         </div>
         <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${data?.status === "ready" ? "bg-[#EEF7F0] text-[#237A3B]" : "bg-[#FFF7E8] text-[#A16207]"}`}>
           {error ?? statusText(data?.status)}
@@ -69,10 +73,10 @@ export function DashboardAnalytics({ data, loading, error }: { data: AnalyticsDa
       ) : (
         <>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <AnalyticsMetric label="Besucher" value={numberLabel(summary?.users)} />
-            <AnalyticsMetric label="Neue Besucher" value={numberLabel(summary?.newUsers)} />
-            <AnalyticsMetric label="Sitzungen" value={numberLabel(summary?.sessions)} />
-            <AnalyticsMetric label="Seitenaufrufe" value={numberLabel(summary?.pageViews)} />
+            <AnalyticsMetric label="Besucher" value={metricLabel(data, summary?.users)} />
+            <AnalyticsMetric label="Neue Besucher" value={metricLabel(data, summary?.newUsers)} />
+            <AnalyticsMetric label="Sitzungen" value={metricLabel(data, summary?.sessions)} />
+            <AnalyticsMetric label="Seitenaufrufe" value={metricLabel(data, summary?.pageViews)} />
           </div>
           <div className="mt-4 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
             <div>

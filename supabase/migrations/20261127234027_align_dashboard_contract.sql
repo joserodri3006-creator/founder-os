@@ -12,6 +12,15 @@ create index if not exists tasks_venture_completed_idx
 create index if not exists products_venture_status_idx
   on public.products (venture, status);
 
+create index if not exists orders_venture_created_idx
+  on public.orders (venture, created_at);
+
+create index if not exists finance_entries_venture_date_type_idx
+  on public.finance_entries (venture, entry_date, type);
+
+create index if not exists agent_runs_agent_started_finished_idx
+  on public.agent_runs (agent_id, started_at desc, finished_at);
+
 create or replace function public.dashboard_venture_summary(
   p_venture text,
   p_period text default 'month',
@@ -67,6 +76,8 @@ begin
   with
   lead_stats as (
     select
+      count(*) as total_rows,
+      max(l.created_at) as updated_at,
       count(*) filter (where l.created_at >= v_start and l.created_at < v_end) as new_leads,
       count(*) filter (where l.won_at >= v_start and l.won_at < v_end) as won_leads,
       count(*) filter (where l.archived_at is null and l.status not in ('gewonnen', 'verloren')) as open_leads_total
@@ -74,7 +85,7 @@ begin
     where l.venture = v_venture
   ),
   customer_stats as (
-    select count(*) as customers_created
+    select count(*) as total_rows, max(c.created_at) as updated_at, count(*) filter (where c.created_at >= v_start and c.created_at < v_end) as customers_created
     from public.customers c
     where c.venture = v_venture
       and c.created_at >= v_start
@@ -82,14 +93,19 @@ begin
   ),
   task_stats as (
     select
+      count(*) as total_rows,
+      max(t.updated_at) as updated_at,
       count(*) filter (where t.created_at >= v_start and t.created_at < v_end) as created,
       count(*) filter (where t.completed_at >= v_start and t.completed_at < v_end) as completed,
+      count(*) filter (where coalesce(t.status, '') not in ('done', 'completed', 'erledigt') and t.due_date < p_as_of) as overdue,
       count(*) filter (where coalesce(t.status, '') not in ('done', 'completed', 'erledigt')) as open_total
     from public.tasks t
     where t.venture = v_venture
   ),
   order_stats as (
     select
+      count(*) as total_rows,
+      max(o.created_at) as updated_at,
       count(*) as orders,
       coalesce(sum(o.value), 0) as order_value
     from public.orders o
@@ -98,14 +114,16 @@ begin
       and o.created_at < v_end
   ),
   product_stats as (
-    select count(*) as active_products
+    select count(*) as total_rows, max(p.updated_at) as updated_at, count(*) filter (where p.status = 'active') as active_products
     from public.products p
-    where p.venture = v_venture and p.status = 'active'
+    where p.venture = v_venture
   ),
   finance_stats as (
     select
-      coalesce(sum(f.amount) filter (where f.type = 'income'), 0) as income,
-      coalesce(sum(f.amount) filter (where f.type = 'expense'), 0) as expense
+      count(*) as total_rows,
+      max(f.updated_at) as updated_at,
+      coalesce(sum(f.amount) filter (where f.type = 'einnahme'), 0) as income,
+      coalesce(sum(f.amount) filter (where f.type = 'ausgabe'), 0) as expense
     from public.finance_entries f
     where f.venture = v_venture
       and f.entry_date >= v_start
@@ -149,8 +167,10 @@ begin
   run_stats as (
     select
       count(*) filter (where r.started_at >= v_start and r.started_at < v_end) as runs_in_period,
-      count(*) filter (where r.started_at >= v_start and r.started_at < v_end and r.status in ('failed', 'error')) as failed_runs_in_period,
+      count(*) filter (where r.started_at >= v_start and r.started_at < v_end and r.status = 'error') as failed_runs_in_period,
       max(r.started_at) as last_run_at,
+      max(r.finished_at) as updated_at,
+      round(avg(extract(epoch from (r.finished_at - r.started_at)) * 1000) filter (where r.finished_at is not null))::int as avg_duration_ms,
       count(*) > 0 as telemetry_ready
     from public.agent_runs r
     join venture_agents a on a.id = r.agent_id
@@ -222,20 +242,22 @@ begin
     'tasks', jsonb_build_object(
       'created', ts.created,
       'completed', ts.completed,
-      'open_total', ts.open_total
+      'open_total', ts.open_total,
+      'overdue', ts.overdue
     ),
     'commerce', jsonb_build_object(
       'orders', os.orders,
       'order_value', os.order_value,
       'active_products', ps.active_products,
-      'readiness', 'partial',
-      'note', 'Founder-OS-Bestand; WooCommerce-Daten sind bewusst noch nicht enthalten'
+      'readiness', case when os.total_rows > 0 then 'ready' else 'no_data' end,
+      'note', 'Founder-OS-Aufträge; externe Shopdaten sind nicht Teil dieser Quelle'
     ),
     'finance', jsonb_build_object(
       'income', fs.income,
       'expense', fs.expense,
-      'readiness', 'partial',
-      'note', 'Nur vorhandene Founder-OS-Einträge; noch keine belastbare GuV'
+      'balance', fs.income - fs.expense,
+      'readiness', case when fs.total_rows > 0 then 'ready' else 'no_data' end,
+      'note', 'Erfasste finance_entries im Founder OS; keine externe Buchhaltung'
     ),
     'agents', jsonb_build_object(
       'registered', ast.registered,
@@ -246,6 +268,7 @@ begin
       'runs_in_period', rs.runs_in_period,
       'failed_runs_in_period', rs.failed_runs_in_period,
       'last_run_at', rs.last_run_at,
+      'avg_duration_ms', rs.avg_duration_ms,
       'telemetry_ready', rs.telemetry_ready,
       'items', ai.items,
       'note', case when rs.telemetry_ready
@@ -255,14 +278,22 @@ begin
     ),
     'trend', tj.trend,
     'data_quality', jsonb_build_object(
-      'crm', 'ready',
-      'commerce', 'partial',
-      'orders', 'partial',
-      'finance', 'partial',
+      'crm', case when ls.total_rows > 0 then 'ready' else 'no_data' end,
+      'commerce', case when os.total_rows > 0 then 'ready' else 'no_data' end,
+      'orders', case when os.total_rows > 0 then 'ready' else 'no_data' end,
+      'finance', case when fs.total_rows > 0 then 'ready' else 'no_data' end,
       'woocommerce', 'not_included',
       'woocommerce_included', false,
-      'agent_catalog', 'ready',
-      'agent_telemetry', case when rs.telemetry_ready then 'ready' else 'missing' end
+      'agent_catalog', case when ast.registered > 0 then 'ready' else 'no_data' end,
+      'agent_telemetry', case when rs.telemetry_ready then 'ready' else 'missing' end,
+      'sources', jsonb_build_object(
+        'crm', jsonb_build_object('status', case when ls.total_rows > 0 then 'ready' else 'no_data' end, 'updated_at', ls.updated_at, 'rows', ls.total_rows, 'reason', case when ls.total_rows > 0 then 'CRM-Daten vorhanden' else 'Keine CRM-Datensätze für dieses Venture' end),
+        'tasks', jsonb_build_object('status', case when ts.total_rows > 0 then 'ready' else 'no_data' end, 'updated_at', ts.updated_at, 'rows', ts.total_rows, 'reason', case when ts.total_rows > 0 then 'Aufgabenbestand vorhanden' else 'Keine Aufgaben erfasst' end),
+        'orders', jsonb_build_object('status', case when os.total_rows > 0 then 'ready' else 'no_data' end, 'updated_at', os.updated_at, 'rows', os.total_rows, 'reason', case when os.total_rows > 0 then 'Auftragsdaten vorhanden' else 'Keine Aufträge für dieses Venture' end),
+        'products', jsonb_build_object('status', case when ps.total_rows > 0 then 'ready' else 'no_data' end, 'updated_at', ps.updated_at, 'rows', ps.total_rows, 'reason', case when ps.total_rows > 0 then 'Produktdaten vorhanden' else 'Keine Produkte erfasst' end),
+        'finance', jsonb_build_object('status', case when fs.total_rows > 0 then 'ready' else 'no_data' end, 'updated_at', fs.updated_at, 'rows', fs.total_rows, 'reason', case when fs.total_rows > 0 then 'Finanzbuchungen vorhanden' else 'Keine Finanzbuchungen erfasst' end),
+        'agents', jsonb_build_object('status', case when ast.registered > 0 then (case when rs.telemetry_ready then 'ready' else 'partial' end) else 'no_data' end, 'updated_at', rs.updated_at, 'rows', ast.registered, 'reason', case when ast.registered = 0 then 'Kein Agentenkatalog für dieses Venture' when rs.telemetry_ready then 'Katalog und Laufdaten vorhanden' else 'Katalog vorhanden, Laufdaten fehlen' end)
+      )
     )
   ) into v_result
   from lead_stats ls
