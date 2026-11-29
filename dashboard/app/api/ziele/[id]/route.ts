@@ -21,15 +21,19 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
   const fields = ["venture", "parent_goal_id", "name", "metric_key", "period_type", "period_start", "period_end", "target_value", "unit", "direction", "source_mode", "notes"] as const;
   const updates: Record<string, any> = {};
   for (const field of fields) if (body[field] !== undefined) updates[field] = field === "target_value" ? asNumber(body[field]) : body[field];
+  // Das Formular sendet "" fuer "Keines"; die uuid-Spalte braucht null.
+  if (updates.parent_goal_id !== undefined) updates.parent_goal_id = updates.parent_goal_id || null;
   if (updates.period_start && updates.period_end && updates.period_end < updates.period_start) return NextResponse.json({ error: "Ungültiger Zielzeitraum" }, { status: 400 });
   if (Object.keys(updates).length) {
     const { error } = await supabase.from("venture_goals").update(updates).eq("id", id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  if (body.manual_actual_value !== undefined) {
+  if (body.manual_actual_value !== undefined && body.source_mode !== "automatic") {
     const actual = asNumber(body.manual_actual_value);
     if (actual === null) return NextResponse.json({ error: "Ist-Wert muss eine Zahl sein" }, { status: 400 });
-    const { error } = await supabase.from("goal_actuals").insert({ goal_id: id, actual_value: actual, source_type: "manual", source_status: "ready", notes: body.manual_notes || null });
+    // Ein Wert je Ziel und Tag: ein weiterer Eintrag am selben Tag ersetzt den bisherigen.
+    const measuredAt = new Date().toISOString();
+    const { error } = await supabase.from("goal_actuals").upsert({ goal_id: id, actual_value: actual, source_type: "manual", source_status: "ready", source_updated_at: null, measured_at: measuredAt, measurement_day: measuredAt.slice(0, 10), notes: body.manual_notes || null }, { onConflict: "goal_id,measurement_day" });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const { data, error } = await supabase.from("venture_goals").select("*").eq("id", id).single();

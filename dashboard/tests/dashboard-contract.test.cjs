@@ -79,3 +79,18 @@ test('goal management exposes editable periods, hierarchy, source status and var
   assert.match(migration, /goal_actuals/);
   assert.match(migration, /period_type/);
 });
+
+test('goal actuals can be rewritten on the same day', () => {
+  const route = readDashboard('app/api/ziele/[id]/route.ts');
+  const migration = readRepo('supabase/migrations/20261130110000_goals_fixes.sql');
+  assert.match(route, /from\("goal_actuals"\)\.upsert\(/);
+  assert.match(route, /onConflict: "goal_id,measurement_day"/);
+  assert.match(route, /parent_goal_id \|\| null/);
+  assert.match(migration, /on public\.goal_actuals for update/);
+});
+
+test('goal metrics count open tasks like the dashboard', () => {
+  const migration = readRepo('supabase/migrations/20261130110000_goals_fixes.sql');
+  assert.doesNotMatch(migration, /t\.status = 'open'/);
+  assert.match(migration, /when v_rows = 0 then 'no_data'/);
+});

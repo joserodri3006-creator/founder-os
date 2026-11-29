@@ -61,8 +61,12 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase.from("venture_goals").select("*, goal_actuals(id, actual_value, source_type, source_status, measured_at, source_updated_at, notes)").eq("venture", venture).order("period_start", { ascending: false }).order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const enriched = await enrichGoals(supabase, data ?? []);
-  const automaticSnapshots = enriched.filter((goal) => goal.source_mode === "automatic").map((goal) => ({ goal_id: goal.id, actual_value: goal.actual?.value ?? 0, source_type: "automatic", source_status: goal.actual?.status ?? "error", source_updated_at: goal.actual?.updated_at ?? null, measurement_day: new Date().toISOString().slice(0, 10) }));
-  if (automaticSnapshots.length) await supabase.from("goal_actuals").upsert(automaticSnapshots, { onConflict: "goal_id,measurement_day" });
+  const measuredAt = new Date().toISOString();
+  const automaticSnapshots = enriched.filter((goal) => goal.source_mode === "automatic").map((goal) => ({ goal_id: goal.id, actual_value: goal.actual?.value ?? 0, source_type: "automatic", source_status: goal.actual?.status ?? "error", source_updated_at: goal.actual?.updated_at ?? null, measured_at: measuredAt, measurement_day: measuredAt.slice(0, 10) }));
+  if (automaticSnapshots.length) {
+    const { error: snapshotError } = await supabase.from("goal_actuals").upsert(automaticSnapshots, { onConflict: "goal_id,measurement_day" });
+    if (snapshotError) console.error("goal_actuals snapshot:", snapshotError.message);
+  }
   return NextResponse.json({ goals: enriched, metrics: Object.entries(GOAL_METRICS).map(([key, label]) => ({ key, label })) });
 }
 
