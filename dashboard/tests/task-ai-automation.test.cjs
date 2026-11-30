@@ -1,0 +1,48 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..', '..');
+const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261130_task_ai_automation.sql'), 'utf8');
+const taskRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/[id]/route.ts'), 'utf8');
+const mcpRoute = fs.readFileSync(path.join(__dirname, '../app/mcp/route.ts'), 'utf8');
+const taskList = fs.readFileSync(path.join(__dirname, '../components/TasksList.tsx'), 'utf8');
+const taskPage = fs.readFileSync(path.join(__dirname, '../app/aufgaben/page.tsx'), 'utf8');
+const migrationRoute = fs.readFileSync(path.join(__dirname, '../app/api/internal/hermes-task-ai/route.ts'), 'utf8');
+const hermesService = fs.readFileSync(path.join(__dirname, '../lib/hermes-task-ai.ts'), 'utf8');
+
+test('A3-01 migration defaults AI automation off and stores audit history', () => {
+  assert.match(migration, /ai_enabled boolean NOT NULL DEFAULT false/);
+  assert.match(migration, /ai_enabled_at timestamptz/);
+  assert.match(migration, /ai_enabled_by uuid/);
+  assert.match(migration, /task_ai_automation_history/);
+  assert.match(migration, /changed_by_type.*assistant/);
+  for (const table of ['task_ai_plans', 'task_ai_plan_steps', 'task_ai_runs', 'task_ai_results', 'task_ai_rules', 'task_ai_rule_versions']) {
+    assert.match(migration, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${table}`));
+  }
+});
+
+test('A3-01 dashboard exposes the flag, toggle, and list filter', () => {
+  assert.match(taskRoute, /"ai_enabled"/);
+  assert.match(taskRoute, /task_ai_automation_history/);
+  assert.match(taskList, /KI-Automatisierung/);
+  assert.match(taskPage, /KI-Aufgaben/);
+  assert.match(taskPage, /ai_enabled/);
+});
+
+test('A3-01 MCP task tooling reads and writes the authorized flag', () => {
+  assert.match(mcpRoute, /ai_enabled: z\.boolean\(\)\.optional\(\)/);
+  assert.match(mcpRoute, /required_scope: "tasks:write"/);
+  assert.match(mcpRoute, /changed_by_type: "assistant"/);
+  assert.match(mcpRoute, /task_ai_automation_history/);
+});
+
+test('A3-01 exposes a secret-protected Hermes job with checkpoint and retry handling', () => {
+  assert.match(migrationRoute, /HERMES_TASK_AI_JOB_SECRET/);
+  assert.match(migrationRoute, /runHermesTaskJob/);
+  assert.match(hermesService, /task_ai_plan_steps/);
+  assert.match(hermesService, /last_checkpoint/);
+  assert.match(hermesService, /MAX_ATTEMPTS/);
+  assert.match(hermesService, /reviewTitle/);
+});

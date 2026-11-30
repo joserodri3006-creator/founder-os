@@ -93,7 +93,7 @@ Online First generiert jetzt Cashflow — alles andere wird parallel aufgebaut.
 - `lead_tags` / `lead_tag_map` — Stichwörter für Leads (spiegelt `product_tags`-Muster)
 - `customer_tags` / `customer_tag_map` — Stichwörter für Kunden (spiegelt `product_tags`-Muster)
 - `outreach_templates` — frei benennbare E-Mail-Vorlagen für manuellen Versand aus Lead-/Kunden-Detail (getrennt von `email_templates`, das feste System-Events bedient)
-- `tasks` — Aufgabenverwaltung pro Lead/Kunde (polymorph `entity_type`/`entity_id` analog `attachments`), 3-stufiger Status (offen/in Bearbeitung/erledigt, Pipeline-Ansicht)/Priorität/Fälligkeit/Zuweisung an Teammitglied
+- `tasks` — Aufgabenverwaltung pro Lead/Kunde (polymorph `entity_type`/`entity_id` analog `attachments`), 3-stufiger Status (offen/in Bearbeitung/erledigt, Pipeline-Ansicht)/Priorität/Fälligkeit/Zuweisung an Teammitglied, optionale KI-Automatisierungsfreigabe mit Audit-Historie
 - `jarvis_conversations` / `jarvis_messages` — Chat-Verlauf des KI-Assistenten Jarvis (founder-only, RLS)
 - `jarvis_pending_actions` — pausierte Jarvis-Tool-Aufrufe, die auf Bestätigung im Chat warten (kundenwirksame Aktionen, z.B. Auftragsstatus-Änderung)
 - `jarvis_memory` — persistentes semantisches Gedächtnis (pgvector, Voyage-Embeddings 1024 dim), Typen `personal`/`venture`/`knowledge`, Quelle `explicit`/`extracted`/`research`; Suche via SQL-Funktion `match_jarvis_memory`, Dedup-Suche via `find_similar_jarvis_memory`
@@ -407,6 +407,7 @@ ELEVENLABS_API_KEY
 - [ ] `supabase/migrations/lead_customer_tags.sql` und `supabase/migrations/reporting.sql` in Supabase ausfuehren, danach Edge Function `reporting-query` deployen (`supabase functions deploy reporting-query`)
 - [ ] `supabase/migrations/outreach_templates.sql` in Supabase ausfuehren
 - [ ] `supabase/migrations/tasks.sql` in Supabase ausfuehren, falls noch nicht geschehen (Code ist bereits in `main` gemergt — Commit `8d9303d` — die Migration selbst wurde in diesem Dokument aber noch nicht als ausgefuehrt bestaetigt)
+- [x] **A3-01:** `supabase/migrations/20261130_task_ai_automation.sql` in Supabase ausgefuehrt; Live-Schema und Audit-Write verifiziert
 - [ ] `supabase/migrations/tasks_pipeline_status.sql` in Supabase ausfuehren (erweitert `tasks.status` CHECK-Constraint auf `open`/`in_progress`/`done` für die neue Pipeline-Ansicht unter `/aufgaben` — setzt voraus, dass `tasks.sql` bereits gelaufen ist)
 - [ ] `supabase/migrations/tasks_sort_order.sql` in Supabase ausfuehren (neue `sort_order`-Spalte für Drag-and-Drop-Reihenfolge in Liste und Pipeline unter `/aufgaben` — setzt `tasks_pipeline_status.sql` voraus)
 - [ ] **KRITISCH:** geleaktes Supabase-DB-Passwort rotieren und Git-Historie bereinigen (siehe `SECURITY.md`)

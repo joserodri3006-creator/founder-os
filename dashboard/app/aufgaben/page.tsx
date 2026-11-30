@@ -25,6 +25,7 @@ interface Task {
   recurrence_rule: "daily" | "weekly" | "monthly" | "yearly" | null;
   recurrence_end_date: string | null;
   checklist: { id: string; text: string; done: boolean }[];
+  ai_enabled: boolean;
 }
 
 interface TeamMember { user_id: string; name: string; }
@@ -53,6 +54,7 @@ export default function AufgabenPage() {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [assignedTo, setAssignedTo] = useState("");
   const [entityTypeFilter, setEntityTypeFilter] = useState<"alle" | "lead" | "customer">("alle");
+  const [aiFilter, setAiFilter] = useState<"alle" | "true" | "false">("alle");
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -61,13 +63,14 @@ export default function AufgabenPage() {
     setLoading(true);
     const params = new URLSearchParams({ venture });
     if (assignedTo) params.set("assigned_to", assignedTo);
+    if (aiFilter !== "alle") params.set("ai_enabled", aiFilter);
     const res = await fetch(`/api/tasks?${params}`);
     const data = await res.json();
     setTasks(Array.isArray(data) ? data : []);
     setLoading(false);
   }
 
-  useEffect(() => { load(); }, [venture, assignedTo]);
+  useEffect(() => { load(); }, [venture, assignedTo, aiFilter]);
 
   useEffect(() => { setEditingId(null); }, [viewMode]);
 
@@ -274,6 +277,12 @@ export default function AufgabenPage() {
           <option value="alle">Leads &amp; Kunden</option>
           <option value="lead">Nur Leads</option>
           <option value="customer">Nur Kunden</option>
+        </select>
+        <select value={aiFilter} onChange={e => setAiFilter(e.target.value as typeof aiFilter)}
+          className="text-sm border border-gray-200 rounded-md px-3 py-1.5 bg-white">
+          <option value="alle">Alle</option>
+          <option value="true">KI-Aufgaben</option>
+          <option value="false">Manuell</option>
         </select>
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Titel durchsuchen…"
           className="text-sm border border-gray-200 rounded-md px-3 py-1.5 bg-white flex-1 min-w-[160px]" />

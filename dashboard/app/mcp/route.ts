@@ -142,10 +142,11 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
       entity_type: z.enum(["lead", "customer"]).optional(),
       entity_id: z.string().uuid().optional(),
       status: z.enum(taskStatuses).optional(),
+      ai_enabled: z.boolean().optional(),
       assigned_to: z.string().uuid().optional(),
       limit: z.number().int().min(1).max(500).optional(),
     },
-  }, async ({ venture, entity_type, entity_id, status, assigned_to, limit }) => {
+  }, async ({ venture, entity_type, entity_id, status, ai_enabled, assigned_to, limit }) => {
     if (!requireScope("tasks:read")) return { content: [{ type: "text", text: json({ error: "insufficient_scope", required_scope: "tasks:read" }) }] };
     if (venture) {
       const requestedSection = entity_type ? sectionForEntity(entity_type) : null;
@@ -160,6 +161,7 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
     if (entity_type) query = query.eq("entity_type", entity_type);
     if (entity_id) query = query.eq("entity_id", entity_id);
     if (status) query = query.eq("status", status);
+    if (ai_enabled !== undefined) query = query.eq("ai_enabled", ai_enabled);
     if (assigned_to) query = query.eq("assigned_to", assigned_to);
     const { data, error } = await query;
     const visible = (data ?? []).filter((task) =>
@@ -215,6 +217,7 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
       title: z.string().min(1).optional(),
       description: z.string().nullable().optional(),
       status: z.enum(taskStatuses).optional(),
+      ai_enabled: z.boolean().optional(),
       priority: z.enum(taskPriorities).optional(),
       due_date: z.string().nullable().optional(),
       assigned_to: z.string().uuid().nullable().optional(),
@@ -222,7 +225,7 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
       recurrence_end_date: z.string().nullable().optional(),
       checklist: z.array(z.unknown()).optional(),
     },
-  }, async ({ id, title, description, status, priority, due_date, assigned_to, recurrence_rule, recurrence_end_date, checklist }) => {
+  }, async ({ id, title, description, status, ai_enabled, priority, due_date, assigned_to, recurrence_rule, recurrence_end_date, checklist }) => {
     if (!requireScope("tasks:write")) return { content: [{ type: "text", text: json({ error: "insufficient_scope", required_scope: "tasks:write" }) }] };
     const task = await loadTaskAccess(id, "edit");
     if (!task) return forbidden();
@@ -230,6 +233,11 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
     if (title !== undefined) updates.title = title.trim();
     if (description !== undefined) updates.description = description;
     if (status !== undefined) { updates.status = status; updates.completed_at = status === "done" ? new Date().toISOString() : null; }
+    if (ai_enabled !== undefined) {
+      updates.ai_enabled = ai_enabled;
+      updates.ai_enabled_at = ai_enabled ? new Date().toISOString() : null;
+      updates.ai_enabled_by = ai_enabled ? userId : null;
+    }
     if (priority !== undefined) updates.priority = priority;
     if (due_date !== undefined) updates.due_date = due_date;
     if (assigned_to !== undefined) updates.assigned_to = assigned_to;
@@ -238,6 +246,17 @@ function createFounderServer(userId: string, scope: string, access: McpAccess) {
     if (checklist !== undefined) updates.checklist = checklist;
     if (Object.keys(updates).length === 0) return { content: [{ type: "text", text: json({ error: "Mindestens ein Änderungsfeld erforderlich" }) }] };
     const { data, error } = await supabaseAdmin.from("tasks").update(updates).eq("id", id).eq("venture", task.venture).select().single();
+    if (!error && ai_enabled !== undefined) {
+      await supabaseAdmin.from("task_ai_automation_history").insert({
+        task_id: id,
+        venture: task.venture,
+        ai_enabled,
+        changed_by: userId,
+        changed_by_type: "assistant",
+        source: "mcp",
+        task_status: data.status,
+      });
+    }
     return { content: [{ type: "text", text: json(error ? { error: error.message } : { success: true, task: data }) }] };
   });
 

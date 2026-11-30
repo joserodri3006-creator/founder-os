@@ -18,6 +18,8 @@ interface Task {
   recurrence_rule: "daily" | "weekly" | "monthly" | "yearly" | null;
   recurrence_end_date: string | null;
   checklist: { id: string; text: string; done: boolean }[];
+  ai_enabled: boolean;
+  ai_enabled_at: string | null;
 }
 
 interface TeamMember {
@@ -231,6 +233,7 @@ function TaskForm({ mode, initial, venture, entityType, entityId, members, onDon
   const [recurrenceRule, setRecurrenceRule] = useState(initial?.recurrence_rule ?? "");
   const [recurrenceEndDate, setRecurrenceEndDate] = useState(initial?.recurrence_end_date ?? "");
   const [checklist, setChecklist] = useState(initial?.checklist ?? []);
+  const [aiEnabled, setAiEnabled] = useState(initial?.ai_enabled ?? false);
   const [saving, setSaving] = useState(false);
 
   async function save() {
@@ -253,6 +256,7 @@ function TaskForm({ mode, initial, venture, entityType, entityId, members, onDon
         body: JSON.stringify({
           title, description: description || null, priority, due_date: dueDate || null, assigned_to: assignedTo || null,
           recurrence_rule: recurrenceRule || null, recurrence_end_date: recurrenceEndDate || null, checklist,
+          ai_enabled: aiEnabled,
         }),
       });
     }
@@ -290,6 +294,10 @@ function TaskForm({ mode, initial, venture, entityType, entityId, members, onDon
         </>}
       </div>
       <ChecklistEditor items={checklist} onChange={setChecklist} />
+      <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#374151", marginBottom: "12px", cursor: "pointer" }}>
+        <input type="checkbox" checked={aiEnabled} onChange={e => setAiEnabled(e.target.checked)} />
+        <span><strong>KI-Automatisierung</strong><br /><span style={{ color: "#6B7280", fontSize: "12px" }}>Aufgabe für die KI-Ausführung freigeben</span></span>
+      </label>
       {mode === "edit" && initial && (
         <AttachmentsPanel entityType="task" entityId={initial.id} venture={venture} />
       )}
@@ -342,6 +350,7 @@ function TaskRow({ task, assigneeName, onStatusChange, onEdit, onCopy, onDelete,
             </span>
           )}
           {assigneeName && <span style={{ fontSize: "11px", color: "#6B7280" }}>· {assigneeName}</span>}
+          {task.ai_enabled && <span style={{ fontSize: "11px", fontWeight: 600, color: "#166534", background: "#DCFCE7", padding: "1px 8px", borderRadius: "999px" }}>KI aktiv</span>}
         </div>
       </div>
       <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
