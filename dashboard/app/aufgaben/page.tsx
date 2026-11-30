@@ -280,8 +280,8 @@ export default function AufgabenPage() {
         </select>
         <select value={aiFilter} onChange={e => setAiFilter(e.target.value as typeof aiFilter)}
           className="text-sm border border-gray-200 rounded-md px-3 py-1.5 bg-white">
-          <option value="alle">Alle</option>
-          <option value="true">KI-Aufgaben</option>
+          <option value="alle">KI-Status: alle</option>
+          <option value="true">KI freigegeben</option>
           <option value="false">Manuell</option>
         </select>
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Titel durchsuchen…"

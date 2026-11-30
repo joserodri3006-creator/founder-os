@@ -3,6 +3,7 @@
 import { useState, type ComponentProps } from "react";
 import Link from "next/link";
 import AttachmentsPanel from "@/components/AttachmentsPanel";
+import TaskAiAutomationPanel from "@/components/TaskAiAutomationPanel";
 import { VENTURES } from "@/lib/ventures";
 import {
   DndContext, PointerSensor, TouchSensor, KeyboardSensor,
@@ -190,7 +191,9 @@ function SortableTaskRow({ task, assigneeName, onStatusChange, onEdit, onCopy, o
           {PRIORITY_LABELS[task.priority]}
         </span>
 
-        {task.ai_enabled && <span className="text-[10px] md:text-xs px-1.5 py-0.5 rounded-full font-semibold shrink-0 bg-green-100 text-green-700">KI aktiv</span>}
+        <span className={`text-[10px] md:text-xs px-1.5 py-0.5 rounded-full font-semibold shrink-0 ${task.ai_enabled ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+          {task.ai_enabled ? "KI freigegeben" : "Manuell"}
+        </span>
         {task.due_date && (
           <span className={`text-[11px] md:text-xs shrink-0 ${overdue ? "text-red-600 font-medium" : "text-gray-500"}`}>
             {overdue ? "Überfällig: " : ""}{new Date(task.due_date).toLocaleDateString("de-DE")}
@@ -295,10 +298,11 @@ function TaskEditForm({ task, members, onDone, onCancel }: {
         </>}
       </div>
       <ChecklistEditor items={checklist} onChange={setChecklist} />
-      <label className="flex items-center gap-2 text-sm text-gray-700 mb-3 cursor-pointer">
-        <input type="checkbox" checked={aiEnabled} onChange={e => setAiEnabled(e.target.checked)} />
-        <span><strong>KI-Automatisierung</strong><span className="block text-xs text-gray-500">Aufgabe für die KI-Ausführung freigeben</span></span>
+      <label className="mb-3 flex cursor-pointer items-center gap-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+        <input type="checkbox" role="switch" checked={aiEnabled} onChange={e => setAiEnabled(e.target.checked)} className="h-5 w-5 accent-indigo-700" />
+        <span><strong>{aiEnabled ? "KI-Automatisierung aktiviert" : "Manuelle Verarbeitung"}</strong><span className="block text-xs text-gray-500">{aiEnabled ? "Hermes darf diese Aufgabe nach Plan verarbeiten." : "Hermes verarbeitet diese Aufgabe nicht automatisch."}</span></span>
       </label>
+      <TaskAiAutomationPanel taskId={task.id} enabled={aiEnabled} />
       <AttachmentsPanel entityType="task" entityId={task.id} venture={task.venture} />
       <div className="flex gap-2">
         <button onClick={save} disabled={saving || !title.trim()}

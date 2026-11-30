@@ -9,6 +9,8 @@ const taskRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/[id]/ro
 const mcpRoute = fs.readFileSync(path.join(__dirname, '../app/mcp/route.ts'), 'utf8');
 const taskList = fs.readFileSync(path.join(__dirname, '../components/TasksList.tsx'), 'utf8');
 const taskPage = fs.readFileSync(path.join(__dirname, '../app/aufgaben/page.tsx'), 'utf8');
+const taskAiRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/[id]/ai/route.ts'), 'utf8');
+const taskAiPanel = fs.readFileSync(path.join(__dirname, '../components/TaskAiAutomationPanel.tsx'), 'utf8');
 const migrationRoute = fs.readFileSync(path.join(__dirname, '../app/api/internal/hermes-task-ai/route.ts'), 'utf8');
 const hermesService = fs.readFileSync(path.join(__dirname, '../lib/hermes-task-ai.ts'), 'utf8');
 
@@ -27,8 +29,20 @@ test('A3-01 dashboard exposes the flag, toggle, and list filter', () => {
   assert.match(taskRoute, /"ai_enabled"/);
   assert.match(taskRoute, /task_ai_automation_history/);
   assert.match(taskList, /KI-Automatisierung/);
-  assert.match(taskPage, /KI-Aufgaben/);
+  assert.match(taskPage, /KI freigegeben/);
   assert.match(taskPage, /ai_enabled/);
+  assert.match(taskList, /role=\"switch\"/);
+  assert.match(taskList, /KI freigegeben/);
+  assert.match(taskAiPanel, /Hermes-Verarbeitung/);
+  assert.match(taskAiPanel, /Review erforderlich/);
+});
+
+test('A3-01 UI reads existing Hermes plan, step, run and approval history data', () => {
+  for (const table of ['task_ai_plans', 'task_ai_plan_steps', 'task_ai_runs', 'task_ai_automation_history']) {
+    assert.match(taskAiRoute, new RegExp(`from\\(\"${table}\"\\)`));
+  }
+  assert.match(taskAiPanel, /Plan-Schritte/);
+  assert.match(taskAiPanel, /Chronik anzeigen/);
 });
 
 test('A3-01 MCP task tooling reads and writes the authorized flag', () => {
