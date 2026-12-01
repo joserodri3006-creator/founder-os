@@ -1,4 +1,5 @@
 const MAX_ATTEMPTS = 2;
+const INTERNAL_ACTION = 'internal_task_checkpoint';
 
 function hasReviewMarker(title) {
   return /^\[Review\](?:\s|$)/i.test(title.trim());
@@ -23,4 +24,16 @@ function sortCandidates(tasks, now = new Date()) {
 
 function nextStepStatusAfterFailure(attempt) { return attempt >= MAX_ATTEMPTS ? 'paused' : 'open'; }
 
-module.exports = { MAX_ATTEMPTS, hasReviewMarker, shouldProcessTask, sortCandidates, nextStepStatusAfterFailure };
+function executeBoundedInternalAction(action, task, now = new Date()) {
+  if (action !== INTERNAL_ACTION) throw new Error(`Unsupported Hermes action: ${action}`);
+  return {
+    executed: [INTERNAL_ACTION],
+    created: ['structured_internal_result'],
+    prepared: [],
+    blocked: ['email_send', 'payment', 'external_system_write', 'arbitrary_domain_write'],
+    next_steps: ['Human review may choose a next step; Hermes will not perform external actions.'],
+    evidence: [`task:${task.id}`, `action:${INTERNAL_ACTION}`, `at:${now.toISOString()}`],
+  };
+}
+
+module.exports = { MAX_ATTEMPTS, INTERNAL_ACTION, hasReviewMarker, shouldProcessTask, sortCandidates, nextStepStatusAfterFailure, executeBoundedInternalAction };

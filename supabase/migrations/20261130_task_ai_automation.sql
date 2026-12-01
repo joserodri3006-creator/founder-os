@@ -81,8 +81,22 @@ CREATE TABLE IF NOT EXISTS public.task_ai_results (
   source_refs jsonb NOT NULL DEFAULT '[]'::jsonb,
   external_reference jsonb,
   rule_version_id uuid,
+  executed jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created jsonb NOT NULL DEFAULT '[]'::jsonb,
+  prepared jsonb NOT NULL DEFAULT '[]'::jsonb,
+  blocked jsonb NOT NULL DEFAULT '[]'::jsonb,
+  next_steps jsonb NOT NULL DEFAULT '[]'::jsonb,
+  evidence jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.task_ai_results
+  ADD COLUMN IF NOT EXISTS executed jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS created jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS prepared jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS blocked jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS next_steps jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ADD COLUMN IF NOT EXISTS evidence jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS public.task_ai_rules (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

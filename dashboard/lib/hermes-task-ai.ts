@@ -1,4 +1,4 @@
-import { MAX_ATTEMPTS, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
+import { INTERNAL_ACTION, MAX_ATTEMPTS, executeBoundedInternalAction, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
 
 type Db = {
   from: (table: string) => any;
@@ -34,9 +34,8 @@ async function one(query: any) {
   return result.data;
 }
 
-/** First vertical slice: claim one due task, create/resume a plan, checkpoint one
- * deterministic internal step, and pause for human review. External actions are
- * deliberately not performed by this worker. */
+/** Bounded vertical slice: execute exactly one internal action and persist its
+ * structured result. Email, payment, external-system, and domain writes remain blocked. */
 export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: Date } = {}): Promise<HermesJobSummary> {
   const now = options.now ?? new Date();
   const limit = Math.max(1, Math.min(options.limit ?? 10, 100));
@@ -64,10 +63,24 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
     try {
       const attempt = (currentStep.attempt_count ?? 0) + 1;
       if (attempt > MAX_ATTEMPTS) throw new Error("Maximale Versuchsanzahl erreicht");
-      await one(db.from("tasks").update({ status: "in_progress", title: reviewTitle(task.title) }).eq("id", task.id));
-      await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat den internen Verarbeitungsschritt dokumentiert; menschliche Prüfung erforderlich.", last_checkpoint: { phase: "review", at: now.toISOString() } }).eq("id", currentStep.id));
-      await one(db.from("task_ai_results").insert({ run_id: run.id, task_id: task.id, result_type: "review_required", summary: "Interner Hermes-Checkpoint erstellt; keine externe Aktion ausgeführt.", source_refs: [] }));
-      await one(db.from("task_ai_runs").update({ status: "completed", finished_at: new Date().toISOString() }).eq("id", run.id));
+      const action = INTERNAL_ACTION;
+      const structuredResult = executeBoundedInternalAction(action, task, now);
+      await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat die interne Aktion ausgeführt; externe Aktionen bleiben blockiert.", last_checkpoint: { phase: "completed", action, at: now.toISOString() } }).eq("id", currentStep.id));
+      await one(db.from("task_ai_results").insert({
+        run_id: run.id, task_id: task.id, result_type: "internal_action_completed",
+        summary: "Interne Hermes-Aktion abgeschlossen; keine externe Aktion ausgeführt.",
+        source_refs: structuredResult.evidence,
+        executed: structuredResult.executed,
+        created: structuredResult.created,
+        prepared: structuredResult.prepared,
+        blocked: structuredResult.blocked,
+        next_steps: structuredResult.next_steps,
+        evidence: structuredResult.evidence,
+      }));
+      await one(db.from("task_ai_runs").update({ status: "completed", finished_at: now.toISOString() }).eq("id", run.id));
+      if (action === INTERNAL_ACTION) {
+        await one(db.from("tasks").update({ status: "done" }).eq("id", task.id));
+      }
       summary.processed += 1;
     } catch (error) {
       const attempt = (currentStep.attempt_count ?? 0) + 1;

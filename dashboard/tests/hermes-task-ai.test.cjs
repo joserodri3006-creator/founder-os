@@ -7,6 +7,7 @@ const {
   shouldProcessTask,
   sortCandidates,
   nextStepStatusAfterFailure,
+  executeBoundedInternalAction,
 } = require('../lib/hermes-task-ai-core.js');
 
 test('Hermes excludes done and review-paused tasks but accepts enabled open tasks', () => {
@@ -29,4 +30,26 @@ test('Hermes pauses a step after the second failed attempt', () => {
   assert.equal(MAX_ATTEMPTS, 2);
   assert.equal(nextStepStatusAfterFailure(1), 'open');
   assert.equal(nextStepStatusAfterFailure(2), 'paused');
+});
+
+test('Hermes executes only the bounded internal action and returns a structured result', () => {
+  assert.deepEqual(executeBoundedInternalAction(
+    'internal_task_checkpoint',
+    { id: 'task-1', title: 'Prepare internal summary' },
+    new Date('2026-12-01T10:00:00.000Z'),
+  ), {
+    executed: ['internal_task_checkpoint'],
+    created: ['structured_internal_result'],
+    prepared: [],
+    blocked: ['email_send', 'payment', 'external_system_write', 'arbitrary_domain_write'],
+    next_steps: ['Human review may choose a next step; Hermes will not perform external actions.'],
+    evidence: ['task:task-1', 'action:internal_task_checkpoint', 'at:2026-12-01T10:00:00.000Z'],
+  });
+});
+
+test('Hermes rejects every action outside the bounded internal action', () => {
+  assert.throws(
+    () => executeBoundedInternalAction('send_email', { id: 'task-1', title: 'Send email' }, new Date()),
+    /Unsupported Hermes action/,
+  );
 });
