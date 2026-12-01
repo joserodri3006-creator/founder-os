@@ -57,7 +57,7 @@ const EMPTY_VENTURE_INFO: VentureInfo = {
 const SKIP_KEYS = ["ki_search_ventures"]; // wird separat gerendert
 
 const BOOL_KEYS = ["ki_search_enabled"];
-const HIDDEN_KEYS = ["ki_search_venture", "ki_search_daily_limit", "ki_search_region"];
+const HIDDEN_KEYS = ["ki_search_venture", "ki_search_daily_limit", "ki_search_region", "hermes_task_ai_job_secret"];
 
 export default function EinstellungenPage() {
   const [config, setConfig] = useState<ConfigEntry[]>([]);
@@ -69,6 +69,7 @@ export default function EinstellungenPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [hermesSecretDraft, setHermesSecretDraft] = useState("");
 
   useEffect(() => {
     fetch("/api/config")
@@ -400,6 +401,43 @@ export default function EinstellungenPage() {
               </div>
             );
           })}
+        </div>
+      </section>
+
+      {/* Hermes-Aufgabenautomatisierung */}
+      <section>
+        <div className="mb-4">
+          <h2 className="text-base font-semibold">Hermes-Aufgabenautomatisierung</h2>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Hinterlege hier das Bearer-Secret für den lokalen Hermes-Scheduler. Der aktuelle Wert wird nicht angezeigt.
+          </p>
+        </div>
+        <div className="bg-white rounded-lg border border-gray-200 px-5 py-4">
+          <label className="text-xs text-gray-500 block mb-1" htmlFor="hermes-task-ai-job-secret">
+            Hermes Job Secret
+          </label>
+          <div className="flex items-center gap-2">
+            <input
+              id="hermes-task-ai-job-secret"
+              type="password"
+              autoComplete="new-password"
+              value={hermesSecretDraft}
+              onChange={(e) => setHermesSecretDraft(e.target.value)}
+              placeholder="Neues Secret eingeben"
+              className="flex-1 text-sm border border-gray-200 rounded-md px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 font-mono"
+            />
+            <button
+              onClick={async () => {
+                await saveKey("hermes_task_ai_job_secret", hermesSecretDraft);
+                setHermesSecretDraft("");
+              }}
+              disabled={!hermesSecretDraft || saving === "hermes_task_ai_job_secret"}
+              className="text-sm px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 transition-colors"
+            >
+              {saving === "hermes_task_ai_job_secret" ? "..." : "Speichern"}
+            </button>
+          </div>
+          {saved === "hermes_task_ai_job_secret" && <p className="text-xs text-green-600 mt-2">Gespeichert ✓</p>}
         </div>
       </section>
 

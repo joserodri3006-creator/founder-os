@@ -142,3 +142,13 @@ ALTER TABLE public.task_ai_runs DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_ai_results DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_ai_rules DISABLE ROW LEVEL SECURITY;
 ALTER TABLE public.task_ai_rule_versions DISABLE ROW LEVEL SECURITY;
+
+-- Secret used by the local Hermes scheduler. The value is intentionally empty
+-- until a Founder enters a real secret in Einstellungen; never commit secrets.
+INSERT INTO public.system_config (key, value, description)
+VALUES (
+  'hermes_task_ai_job_secret',
+  '',
+  'Bearer secret for the internal Hermes task scheduler; write-only in dashboard config responses.'
+)
+ON CONFLICT (key) DO NOTHING;
