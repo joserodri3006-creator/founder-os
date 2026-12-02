@@ -5,18 +5,7 @@ import { runHermesTaskJob } from "@/lib/hermes-task-ai";
 export const runtime = "nodejs";
 
 async function loadHermesJobSecret() {
-  // Deployment configuration is authoritative. The database value remains a
-  // fallback for local/legacy deployments that do not have the env variable.
-  if (process.env.HERMES_TASK_AI_JOB_SECRET) return process.env.HERMES_TASK_AI_JOB_SECRET;
-
-  const { data, error } = await supabaseAdmin
-    .from("system_config")
-    .select("value")
-    .eq("key", "hermes_task_ai_job_secret")
-    .maybeSingle();
-
-  if (!error && typeof data?.value === "string" && data.value.length > 0) return data.value;
-  return undefined;
+  return process.env.HERMES_TASK_AI_JOB_SECRET;
 }
 
 export async function POST(req: NextRequest) {

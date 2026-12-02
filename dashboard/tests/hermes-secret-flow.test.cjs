@@ -26,19 +26,15 @@ test('config API authenticates settings access and never returns secret-valued r
   assert.match(configRoute, /filter\(/);
 });
 
-test('settings UI edits the Hermes secret without loading or rendering its current value', () => {
-  assert.match(settingsPage, /hermes_task_ai_job_secret/);
-  assert.match(settingsPage, /type=\"password\"/);
-  assert.match(settingsPage, /Hermes Job Secret/);
-  assert.match(settingsPage, /saveKey\("hermes_task_ai_job_secret"/);
-  assert.match(settingsPage, /HIDDEN_KEYS[^\n]*hermes_task_ai_job_secret/);
+test('settings UI does not store or render the Hermes job secret', () => {
+  assert.doesNotMatch(settingsPage, /hermes_task_ai_job_secret/);
+  assert.doesNotMatch(settingsPage, /Hermes Job Secret/);
 });
 
-test('Hermes endpoint prefers the deployment secret and retains database fallback', () => {
+test('Hermes endpoint uses only the deployment secret', () => {
   assert.match(hermesRoute, /process\.env\.HERMES_TASK_AI_JOB_SECRET/);
-  assert.match(hermesRoute, /system_config/);
-  assert.match(hermesRoute, /hermes_task_ai_job_secret/);
+  assert.doesNotMatch(hermesRoute, /system_config/);
+  assert.doesNotMatch(hermesRoute, /hermes_task_ai_job_secret/);
   assert.match(hermesRoute, /Bearer/);
-  assert.match(hermesRoute, /if \(process\.env\.HERMES_TASK_AI_JOB_SECRET\)/);
   assert.doesNotMatch(hermesRoute, /console\.(log|error|warn).*secret/i);
 });
