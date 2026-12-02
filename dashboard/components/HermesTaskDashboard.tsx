@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 type Task = { id: string; title: string; venture: string; status: string; ai_enabled: boolean; due_date: string | null };
 type Run = { id: string; task_id: string; status: string; trigger_source: string; started_at: string; finished_at: string | null; error_message: string | null };
@@ -66,7 +67,7 @@ export default function HermesTaskDashboard({ venture }: { venture: string }) {
     {expanded && <div className="mt-3 grid gap-2 border-t border-indigo-100 pt-3 md:grid-cols-2">
       <div className="rounded-lg bg-white/80 p-2.5 text-[11px] text-gray-700"><p className="mb-1 font-semibold text-indigo-950">Letzter Lauf</p><p>Status: {latestRun ? runLabels[latestRun.status] ?? latestRun.status : "Noch kein Lauf"}</p><p>Gestartet: {formatDate(latestRun?.started_at)}</p><p>Auslöser: {latestRun ? triggerLabels[latestRun.trigger_source] ?? latestRun.trigger_source : "—"}</p>{latestRun?.error_message && <p className="mt-1 text-red-700">Hinweis: {latestRun.error_message}</p>}</div>
       <div className="rounded-lg bg-white/80 p-2.5 text-[11px] text-gray-700"><p className="mb-1 font-semibold text-indigo-950">Letztes Ergebnis</p>{latestResult ? <><p>{latestResult.summary}</p><p className="mt-1">Interner Schritt: Aufgabe geprüft und Ergebnis dokumentiert</p><p>Externe Aktionen: keine ausgeführt</p></> : <p>Noch kein Ergebnis vorhanden.</p>}</div>
-      <div className="md:col-span-2"><p className="mb-1 text-[11px] font-semibold text-indigo-950">Verarbeitete Aufgaben</p><ul className="space-y-1">{runs.slice(0, 8).map(run => <li key={run.id} className="flex flex-wrap gap-2 rounded-md bg-white/70 px-2 py-1.5 text-[11px] text-gray-700"><span>{runLabels[run.status] ?? run.status}</span><span className="font-medium">{visibleTasks.get(run.task_id)?.title ?? run.task_id}</span><span className="ml-auto text-gray-400">{new Date(run.started_at).toLocaleString("de-DE")}</span></li>)}</ul></div>
+      <div className="md:col-span-2"><p className="mb-1 text-[11px] font-semibold text-indigo-950">Verarbeitete Aufgaben</p><ul className="space-y-1">{runs.slice(0, 8).map(run => <li key={run.id} className="flex flex-wrap gap-2 rounded-md bg-white/70 px-2 py-1.5 text-[11px] text-gray-700"><span>{runLabels[run.status] ?? run.status}</span><Link href={`/aufgaben#task-${run.task_id}`} className="font-medium text-indigo-700 underline decoration-indigo-200 underline-offset-2 hover:text-indigo-950">{visibleTasks.get(run.task_id)?.title ?? "Aufgabe öffnen"}</Link><span className="ml-auto text-gray-400">{formatDate(run.started_at)}</span></li>)}</ul></div>
     </div>}
   </section>;
 }

@@ -163,7 +163,7 @@ function SortableTaskRow({ task, assigneeName, onStatusChange, onEdit, onCopy, o
   const pc = PRIORITY_COLORS[task.priority];
 
   return (
-    <div ref={setNodeRef} style={style}
+    <div ref={setNodeRef} id={`task-${task.id}`} style={style}
       className={`bg-white rounded-lg border px-2.5 py-2 md:px-3 md:py-2 flex flex-col md:flex-row md:items-center gap-1.5 md:gap-2 ${overdue ? "border-red-200" : "border-gray-200"}`}>
       <div className="flex items-center gap-1.5 md:contents">
         <DragHandle {...listeners} {...attributes} />

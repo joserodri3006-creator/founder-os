@@ -76,6 +76,12 @@ export default function AufgabenPage() {
   useEffect(() => { setEditingId(null); }, [viewMode]);
 
   useEffect(() => {
+    if (!loading && window.location.hash.startsWith("#task-")) {
+      window.setTimeout(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+    }
+  }, [loading, tasks]);
+
+  useEffect(() => {
     fetch("/api/team").then(r => r.json()).then(d => {
       const list = (d.members ?? []).map((m: { user_id: string; name?: string; email?: string }) => ({
         user_id: m.user_id, name: m.name || m.email || "Unbekannt",
