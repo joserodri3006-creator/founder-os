@@ -9,6 +9,12 @@ function shouldProcessTask(task) {
   return Boolean(task.ai_enabled) && (task.status === 'open' || task.status === 'in_progress') && !hasReviewMarker(task.title || '');
 }
 
+function isTaskDue(task, now = new Date()) {
+  if (!task.due_date) return true;
+  const due = new Date(task.due_date);
+  return !Number.isNaN(due.getTime()) && due.getTime() <= now.getTime();
+}
+
 function sortCandidates(tasks, now = new Date()) {
   const nowMs = now.getTime();
   const priorityRank = { high: 0, medium: 1, low: 2 };
@@ -36,4 +42,4 @@ function executeBoundedInternalAction(action, task, now = new Date()) {
   };
 }
 
-module.exports = { MAX_ATTEMPTS, INTERNAL_ACTION, hasReviewMarker, shouldProcessTask, sortCandidates, nextStepStatusAfterFailure, executeBoundedInternalAction };
+module.exports = { MAX_ATTEMPTS, INTERNAL_ACTION, hasReviewMarker, shouldProcessTask, isTaskDue, sortCandidates, nextStepStatusAfterFailure, executeBoundedInternalAction };

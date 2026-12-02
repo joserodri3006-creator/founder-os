@@ -1,4 +1,4 @@
-import { INTERNAL_ACTION, MAX_ATTEMPTS, executeBoundedInternalAction, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
+import { INTERNAL_ACTION, MAX_ATTEMPTS, executeBoundedInternalAction, isTaskDue, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
 
 type Db = {
   from: (table: string) => any;
@@ -40,16 +40,25 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
   const now = options.now ?? new Date();
   const limit = Math.max(1, Math.min(options.limit ?? 10, 100));
   const candidates = await one(db.from("tasks").select("id,venture,title,description,status,priority,due_date,ai_enabled,created_at").eq("ai_enabled", true).in("status", ["open", "in_progress"]));
-  const eligible = sortCandidates((candidates ?? []).filter((task: Task) => shouldProcessTask(task)), now).slice(0, limit) as Task[];
+  const eligible = sortCandidates((candidates ?? []).filter((task: Task) => shouldProcessTask(task) && isTaskDue(task, now)), now).slice(0, limit) as Task[];
   const summary: HermesJobSummary = { selected: eligible.length, processed: 0, paused: 0, skipped: 0, run_ids: [] };
 
   for (const task of eligible) {
+    const activeRun = await one(db.from("task_ai_runs").select("id").eq("task_id", task.id).eq("status", "running").limit(1).maybeSingle());
+    if (activeRun) { summary.skipped += 1; continue; }
     const activePlan = await one(db.from("task_ai_plans").select("*").eq("task_id", task.id).eq("status", "active").limit(1).maybeSingle());
     const plan = activePlan ?? await one(db.from("task_ai_plans").insert({
       task_id: task.id, venture: task.venture, status: "active", plan_version: 1,
       created_by_type: "hermes", started_at: now.toISOString(),
     }).select().single());
-    const step = await one(db.from("task_ai_plan_steps").select("*").eq("plan_id", plan.id).in("status", ["open", "in_progress"]).order("step_order", { ascending: true }).limit(1).maybeSingle());
+    const openSteps = await one(db.from("task_ai_plan_steps").select("*").eq("plan_id", plan.id).in("status", ["open", "in_progress"]).order("step_order", { ascending: true }));
+    const step = (openSteps ?? []).find((candidate: { scheduled_for?: string | null }) => !candidate.scheduled_for || new Date(candidate.scheduled_for).getTime() <= now.getTime());
+    if (!step && activePlan) {
+      await one(db.from("task_ai_plans").update({ status: "completed", completed_at: now.toISOString() }).eq("id", plan.id));
+      await one(db.from("tasks").update({ title: reviewTitle(task.title), status: "in_progress" }).eq("id", task.id));
+      summary.processed += 1;
+      continue;
+    }
     const currentStep = step ?? await one(db.from("task_ai_plan_steps").insert({
       plan_id: plan.id, step_order: 1, title: task.title,
       instructions: task.description ?? "Aufgabe prüfen und Ergebnis für Review vorbereiten.",
@@ -78,9 +87,8 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
         evidence: structuredResult.evidence,
       }));
       await one(db.from("task_ai_runs").update({ status: "completed", finished_at: now.toISOString() }).eq("id", run.id));
-      if (action === INTERNAL_ACTION) {
-        await one(db.from("tasks").update({ status: "done" }).eq("id", task.id));
-      }
+      await one(db.from("task_ai_plans").update({ status: "completed", completed_at: now.toISOString() }).eq("id", plan.id));
+      await one(db.from("tasks").update({ title: reviewTitle(task.title), status: "in_progress" }).eq("id", task.id));
       summary.processed += 1;
     } catch (error) {
       const attempt = (currentStep.attempt_count ?? 0) + 1;

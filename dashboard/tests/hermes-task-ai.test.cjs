@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
   MAX_ATTEMPTS,
   hasReviewMarker,
+  isTaskDue,
   shouldProcessTask,
   sortCandidates,
   nextStepStatusAfterFailure,
@@ -15,6 +16,13 @@ test('Hermes excludes done and review-paused tasks but accepts enabled open task
   assert.equal(shouldProcessTask({ ai_enabled: true, status: 'done', title: 'Aufgabe' }), false);
   assert.equal(shouldProcessTask({ ai_enabled: true, status: 'in_progress', title: '[Review] Aufgabe' }), false);
   assert.equal(hasReviewMarker('[Review] Aufgabe'), true);
+});
+
+test('Hermes only selects tasks that are due or have no due date', () => {
+  const now = new Date('2026-12-02T12:00:00.000Z');
+  assert.equal(isTaskDue({ due_date: null }, now), true);
+  assert.equal(isTaskDue({ due_date: '2026-12-02' }, now), true);
+  assert.equal(isTaskDue({ due_date: '2026-12-03' }, now), false);
 });
 
 test('Hermes prioritizes overdue, high priority, and earliest due candidates', () => {
