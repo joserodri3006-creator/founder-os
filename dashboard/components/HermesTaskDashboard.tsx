@@ -52,7 +52,8 @@ export default function HermesTaskDashboard({ venture }: { venture: string }) {
         <strong className="text-xs text-indigo-950">Hermes-Aufgabenagent</strong>
         <span className="text-[11px] text-indigo-800/70">{activeRun || running ? "Job läuft…" : latestRun ? `${runLabels[latestRun.status] ?? latestRun.status} · ${new Date(latestRun.started_at).toLocaleString("de-DE")}` : "Noch kein Lauf"}</span>
       </div>
-      <span className="text-[11px] text-indigo-800/70">{tasks.length} freigegebene Aufgaben · {runs.length} Runs</span>
+      <span className="text-[11px] text-indigo-800/70">07:00 · 13:00 · 19:00 Europe/Berlin</span>
+      <span className="text-[11px] text-indigo-800/70">{tasks.length} freigegebene Aufgaben · {runs.length} Runs · {results.length} Ergebnisse</span>
       <button type="button" onClick={() => setExpanded(v => !v)} className="rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-medium text-indigo-900">{expanded ? "Details schließen" : "Details"}</button>
       <button type="button" disabled={running || Boolean(activeRun)} onClick={startJob} className="rounded-md bg-indigo-700 px-2.5 py-1 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{running || activeRun ? "Läuft…" : "Jetzt starten"}</button>
     </div>
