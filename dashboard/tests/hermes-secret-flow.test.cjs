@@ -34,10 +34,11 @@ test('settings UI edits the Hermes secret without loading or rendering its curre
   assert.match(settingsPage, /HIDDEN_KEYS[^\n]*hermes_task_ai_job_secret/);
 });
 
-test('Hermes endpoint loads the configured secret server-side and retains env fallback', () => {
+test('Hermes endpoint prefers the deployment secret and retains database fallback', () => {
+  assert.match(hermesRoute, /process\.env\.HERMES_TASK_AI_JOB_SECRET/);
   assert.match(hermesRoute, /system_config/);
   assert.match(hermesRoute, /hermes_task_ai_job_secret/);
-  assert.match(hermesRoute, /HERMES_TASK_AI_JOB_SECRET/);
   assert.match(hermesRoute, /Bearer/);
+  assert.match(hermesRoute, /if \(process\.env\.HERMES_TASK_AI_JOB_SECRET\)/);
   assert.doesNotMatch(hermesRoute, /console\.(log|error|warn).*secret/i);
 });
