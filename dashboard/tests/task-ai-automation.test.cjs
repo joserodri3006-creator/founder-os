@@ -59,6 +59,8 @@ test('Hermes execution results are visible and manually triggerable from the tas
   assert.match(hermesService, /triggerSource/);
   assert.match(hermesService, /task_execution_completed/);
   assert.match(hermesService, /task_reasoning_and_result_generation/);
+  assert.match(hermesService, /createTaskResultDocument/);
+  assert.match(hermesService, /entity_type: "task"/);
   assert.match(taskAiRunRoute, /triggerSource: "manual"/);
   assert.match(taskAiRunRoute, /getMcpAccess/);
   assert.match(taskAiDashboardRoute, /task_ai_runs/);

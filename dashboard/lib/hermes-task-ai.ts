@@ -3,6 +3,7 @@ import { MAX_ATTEMPTS, isTaskDue, shouldProcessTask, sortCandidates } from "./he
 
 type Db = {
   from: (table: string) => any;
+  storage: any;
 };
 
 type Task = {
@@ -51,6 +52,26 @@ async function executeTaskWithModel(task: Task, now: Date): Promise<ModelExecuti
     next_steps: ["Ergebnis in der Aufgabe prüfen und bei Bedarf bearbeiten oder freigeben."],
     evidence: [`task:${task.id}`, `venture:${task.venture}`, `model:${process.env.HERMES_TASK_AI_MODEL ?? "claude-sonnet-4-6"}`, `at:${now.toISOString()}`],
   };
+}
+
+async function createTaskResultDocument(db: Db, task: Task, content: string, now: Date) {
+  const safeTitle = task.title.replace(/^\[Review\]\s*/i, "").replace(/[^a-zA-Z0-9äöüÄÖÜß]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "aufgabe";
+  const filename = `Hermes-Ergebnis-${safeTitle}.md`;
+  const storagePath = `task/${task.id}/hermes-${now.getTime()}.md`;
+  const buffer = new TextEncoder().encode(content);
+  const upload = await db.storage.from("attachments").upload(storagePath, buffer, { contentType: "text/markdown; charset=utf-8", upsert: false });
+  if (upload.error) throw new Error(`Ergebnisdokument konnte nicht gespeichert werden: ${upload.error.message}`);
+  const attachment = await one(db.from("attachments").insert({
+    entity_type: "task",
+    entity_id: task.id,
+    filename,
+    storage_path: storagePath,
+    description: "Von Hermes erzeugtes fachliches Aufgabenergebnis",
+    size_bytes: buffer.byteLength,
+    mime_type: "text/markdown",
+    venture: task.venture,
+  }).select().single());
+  return { attachment, filename };
 }
 
 export type HermesJobSummary = {
@@ -111,6 +132,8 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
       const attempt = (currentStep.attempt_count ?? 0) + 1;
       if (attempt > MAX_ATTEMPTS) throw new Error("Maximale Versuchsanzahl erreicht");
       const modelResult = await executeTaskWithModel(task, now);
+      const document = await createTaskResultDocument(db, task, modelResult.summary, now);
+      modelResult.created = [...modelResult.created, `document:${document.filename}`];
       await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat ein fachliches Ergebnis erzeugt; externe Aktionen bleiben blockiert.", last_checkpoint: { phase: "completed", action: "task_reasoning_and_result_generation", at: now.toISOString() } }).eq("id", currentStep.id));
       await one(db.from("task_ai_results").insert({
         run_id: run.id, task_id: task.id, result_type: "task_execution_completed",

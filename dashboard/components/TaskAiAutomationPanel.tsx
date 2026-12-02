@@ -24,6 +24,7 @@ const stepLabels: Record<string, string> = { open: "Offen", in_progress: "In Arb
 function humanAction(value: string) {
   if (value === "internal_task_checkpoint") return "Interne Aufgabenprüfung";
   if (value === "structured_internal_result") return "Strukturiertes Ergebnis gespeichert";
+  if (value.startsWith("document:")) return `Ergebnisdokument erstellt: ${value.slice("document:".length)}`;
   return value.replaceAll("_", " ");
 }
 
