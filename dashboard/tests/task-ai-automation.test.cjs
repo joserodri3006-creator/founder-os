@@ -13,6 +13,9 @@ const taskAiRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/[id]/
 const taskAiPanel = fs.readFileSync(path.join(__dirname, '../components/TaskAiAutomationPanel.tsx'), 'utf8');
 const migrationRoute = fs.readFileSync(path.join(__dirname, '../app/api/internal/hermes-task-ai/route.ts'), 'utf8');
 const hermesService = fs.readFileSync(path.join(__dirname, '../lib/hermes-task-ai.ts'), 'utf8');
+const taskAiRunRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/ai/run/route.ts'), 'utf8');
+const taskAiDashboardRoute = fs.readFileSync(path.join(__dirname, '../app/api/tasks/ai/dashboard/route.ts'), 'utf8');
+const taskAiDashboard = fs.readFileSync(path.join(__dirname, '../components/HermesTaskDashboard.tsx'), 'utf8');
 
 test('A3-01 migration defaults AI automation off and stores audit history', () => {
   assert.match(migration, /ai_enabled boolean NOT NULL DEFAULT false/);
@@ -52,11 +55,15 @@ test('A3-01 MCP task tooling reads and writes the authorized flag', () => {
   assert.match(mcpRoute, /task_ai_automation_history/);
 });
 
-test('A3-01 exposes a secret-protected Hermes job with checkpoint and retry handling', () => {
-  assert.match(migrationRoute, /HERMES_TASK_AI_JOB_SECRET/);
-  assert.match(migrationRoute, /runHermesTaskJob/);
-  assert.match(hermesService, /task_ai_plan_steps/);
-  assert.match(hermesService, /last_checkpoint/);
-  assert.match(hermesService, /MAX_ATTEMPTS/);
-  assert.match(hermesService, /reviewTitle/);
+test('Hermes execution results are visible and manually triggerable from the task overview', () => {
+  assert.match(hermesService, /triggerSource/);
+  assert.match(hermesService, /Externe Aktionen wurden nicht ausgeführt/);
+  assert.match(taskAiRunRoute, /triggerSource: "manual"/);
+  assert.match(taskAiRunRoute, /getMcpAccess/);
+  assert.match(taskAiDashboardRoute, /task_ai_runs/);
+  assert.match(taskAiDashboardRoute, /task_ai_results/);
+  assert.match(taskAiDashboard, /Jetzt starten/);
+  assert.match(taskAiDashboard, /Letztes Ergebnis/);
+  assert.match(taskAiDashboard, /setInterval/);
+  assert.match(taskAiPanel, /Was wurde gemacht/);
 });

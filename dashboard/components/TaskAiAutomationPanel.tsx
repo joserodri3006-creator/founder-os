@@ -7,6 +7,7 @@ type AiData = {
   plan: { status: string; plan_version: number; created_at: string; updated_at: string } | null;
   steps: { id: string; step_order: number; title: string; status: string; result_summary: string | null; blocked_reason: string | null }[];
   runs: { id: string; status: string; agent_name: string; trigger_source: string; created_at: string; error_message: string | null }[];
+  results: { id: string; summary: string; executed: string[]; created: string[]; prepared: string[]; blocked: string[]; next_steps: string[]; evidence: string[]; created_at: string }[];
   history: { id: string; ai_enabled: boolean; changed_by_type: string; source: string; task_status: string; created_at: string }[];
 };
 
@@ -57,6 +58,7 @@ export default function TaskAiAutomationPanel({ taskId, enabled }: { taskId: str
 
           {reviewNeeded && <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-medium text-amber-900">Review erforderlich: Hermes wartet auf eine menschliche Bestätigung oder Eingabe.</p>}
           {data.steps.length > 0 && <div className="mt-3"><p className="mb-1 text-xs font-medium text-indigo-950">Plan-Schritte</p><ol className="space-y-1">{data.steps.map(step => <li key={step.id} className="flex items-center gap-2 text-xs text-gray-700"><span className="w-5 text-gray-400">{step.step_order}.</span><span className={step.status === "done" ? "line-through text-gray-400" : ""}>{step.title}</span><span className="ml-auto text-[10px] text-gray-500">{stepLabels[step.status] ?? step.status}</span></li>)}</ol></div>}
+          {data.results.length > 0 && <details className="mt-3" open><summary className="cursor-pointer text-xs font-semibold text-indigo-950">Was wurde gemacht? ({data.results.length})</summary><div className="mt-2 space-y-2">{data.results.map(result => <article key={result.id} className="rounded-md border border-indigo-100 bg-white p-2.5 text-[11px] text-gray-700"><p className="font-medium text-gray-900">{result.summary}</p><p className="mt-1"><strong>Ausgeführt:</strong> {result.executed.join(", ") || "nichts"}</p><p><strong>Erstellt:</strong> {result.created.join(", ") || "nichts"}</p><p><strong>Blockiert:</strong> {result.blocked.join(", ") || "nichts"}</p><p><strong>Nächste Schritte:</strong> {result.next_steps.join(" ") || "keine"}</p><p className="mt-1 text-[10px] text-gray-400">{new Date(result.created_at).toLocaleString("de-DE")}</p></article>)}</div></details>}
           {data.history.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-medium text-indigo-900">Chronik anzeigen ({data.history.length})</summary><ul className="mt-2 space-y-1 text-[11px] text-gray-600">{data.history.map(entry => <li key={entry.id}>{new Date(entry.created_at).toLocaleString("de-DE")}: {entry.ai_enabled ? "KI freigegeben" : "KI deaktiviert"} · {entry.changed_by_type === "assistant" ? "Hermes" : "Mensch"}</li>)}</ul></details>}
         </>
       )}

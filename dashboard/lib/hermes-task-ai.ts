@@ -36,8 +36,9 @@ async function one(query: any) {
 
 /** Bounded vertical slice: execute exactly one internal action and persist its
  * structured result. Email, payment, external-system, and domain writes remain blocked. */
-export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: Date } = {}): Promise<HermesJobSummary> {
+export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: Date; triggerSource?: "scheduled" | "resume" | "manual" } = {}): Promise<HermesJobSummary> {
   const now = options.now ?? new Date();
+  const triggerSource = options.triggerSource ?? "scheduled";
   const limit = Math.max(1, Math.min(options.limit ?? 10, 100));
   const candidates = await one(db.from("tasks").select("id,venture,title,description,status,priority,due_date,ai_enabled,created_at").eq("ai_enabled", true).in("status", ["open", "in_progress"]));
   const eligible = sortCandidates((candidates ?? []).filter((task: Task) => shouldProcessTask(task) && isTaskDue(task, now)), now).slice(0, limit) as Task[];
@@ -66,7 +67,7 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
     }).select().single());
     const run = await one(db.from("task_ai_runs").insert({
       task_id: task.id, plan_id: plan.id, step_id: currentStep.id, status: "running",
-      attempt: (currentStep.attempt_count ?? 0) + 1, trigger_source: "scheduled", agent_name: "Hermes", started_at: now.toISOString(),
+      attempt: (currentStep.attempt_count ?? 0) + 1, trigger_source: triggerSource, agent_name: "Hermes", started_at: now.toISOString(),
     }).select().single());
     summary.run_ids.push(run.id);
     try {
@@ -77,7 +78,7 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
       await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat die interne Aktion ausgeführt; externe Aktionen bleiben blockiert.", last_checkpoint: { phase: "completed", action, at: now.toISOString() } }).eq("id", currentStep.id));
       await one(db.from("task_ai_results").insert({
         run_id: run.id, task_id: task.id, result_type: "internal_action_completed",
-        summary: "Interne Hermes-Aktion abgeschlossen; keine externe Aktion ausgeführt.",
+        summary: `Hermes hat die Aufgabe „${task.title}“ geprüft und die interne Aktion „${action}“ ausgeführt. Externe Aktionen wurden nicht ausgeführt.`,
         source_refs: structuredResult.evidence,
         executed: structuredResult.executed,
         created: structuredResult.created,

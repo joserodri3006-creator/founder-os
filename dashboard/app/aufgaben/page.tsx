@@ -5,6 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useVenture } from "@/context/VentureContext";
 import TasksPipeline, { type PipelineTask } from "@/components/TasksPipeline";
 import TasksList, { type ListTask, STATUS_LABELS, ChecklistEditor } from "@/components/TasksList";
+import HermesTaskDashboard from "@/components/HermesTaskDashboard";
 
 interface Task {
   id: string;
@@ -240,6 +241,8 @@ export default function AufgabenPage() {
           </div>
         </div>
       </div>
+
+      <HermesTaskDashboard venture={venture} />
 
       {showNewForm && (
         <NewTaskForm

@@ -19,14 +19,15 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const [{ data: plan }, { data: runs }, { data: history }] = await Promise.all([
+  const [{ data: plan }, { data: runs }, { data: history }, { data: results }] = await Promise.all([
     supabaseAdmin.from("task_ai_plans").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
     supabaseAdmin.from("task_ai_runs").select("*").eq("task_id", id).order("created_at", { ascending: false }).limit(8),
     supabaseAdmin.from("task_ai_automation_history").select("id,ai_enabled,changed_by_type,source,task_status,created_at").eq("task_id", id).order("created_at", { ascending: false }).limit(8),
+    supabaseAdmin.from("task_ai_results").select("id,result_type,summary,executed,created,prepared,blocked,next_steps,evidence,created_at").eq("task_id", id).order("created_at", { ascending: false }).limit(8),
   ]);
 
   const steps = plan
     ? (await supabaseAdmin.from("task_ai_plan_steps").select("*").eq("plan_id", plan.id).order("step_order", { ascending: true })).data ?? []
     : [];
-  return NextResponse.json({ ai_enabled: task.ai_enabled, plan: plan ?? null, steps, runs: runs ?? [], history: history ?? [] });
+  return NextResponse.json({ ai_enabled: task.ai_enabled, plan: plan ?? null, steps, runs: runs ?? [], results: results ?? [], history: history ?? [] });
 }
