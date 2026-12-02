@@ -20,5 +20,8 @@ export async function GET(req: Request) {
     supabaseAdmin.from("task_ai_runs").select("id,task_id,status,agent_name,trigger_source,started_at,finished_at,error_message,created_at").order("created_at", { ascending: false }).limit(30),
     supabaseAdmin.from("task_ai_results").select("id,task_id,result_type,summary,executed,created,prepared,blocked,next_steps,evidence,created_at").order("created_at", { ascending: false }).limit(30),
   ]);
-  return NextResponse.json({ tasks: tasks ?? [], runs: runs ?? [], results: results ?? [] });
+  const taskIds = new Set((tasks ?? []).map(task => task.id));
+  const visibleRuns = (runs ?? []).filter(run => taskIds.has(run.task_id));
+  const visibleResults = (results ?? []).filter(result => taskIds.has(result.task_id));
+  return NextResponse.json({ tasks: tasks ?? [], runs: visibleRuns, results: visibleResults });
 }
