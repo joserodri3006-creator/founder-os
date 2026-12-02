@@ -57,7 +57,8 @@ test('A3-01 MCP task tooling reads and writes the authorized flag', () => {
 
 test('Hermes execution results are visible and manually triggerable from the task overview', () => {
   assert.match(hermesService, /triggerSource/);
-  assert.match(hermesService, /Externe Aktionen wurden nicht ausgeführt/);
+  assert.match(hermesService, /task_execution_completed/);
+  assert.match(hermesService, /task_reasoning_and_result_generation/);
   assert.match(taskAiRunRoute, /triggerSource: "manual"/);
   assert.match(taskAiRunRoute, /getMcpAccess/);
   assert.match(taskAiDashboardRoute, /task_ai_runs/);

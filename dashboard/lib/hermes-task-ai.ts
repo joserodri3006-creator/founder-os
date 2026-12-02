@@ -1,4 +1,5 @@
-import { INTERNAL_ACTION, MAX_ATTEMPTS, executeBoundedInternalAction, isTaskDue, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
+import Anthropic from "@anthropic-ai/sdk";
+import { MAX_ATTEMPTS, isTaskDue, shouldProcessTask, sortCandidates } from "./hermes-task-ai-core";
 
 type Db = {
   from: (table: string) => any;
@@ -15,6 +16,42 @@ type Task = {
   ai_enabled: boolean;
   created_at: string;
 };
+
+type ModelExecution = {
+  summary: string;
+  executed: string[];
+  created: string[];
+  prepared: string[];
+  blocked: string[];
+  next_steps: string[];
+  evidence: string[];
+};
+
+async function executeTaskWithModel(task: Task, now: Date): Promise<ModelExecution> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY ist für die Aufgabenverarbeitung nicht konfiguriert.");
+  const client = new Anthropic({ apiKey });
+  const response = await client.messages.create({
+    model: process.env.HERMES_TASK_AI_MODEL ?? "claude-sonnet-4-6",
+    max_tokens: 5000,
+    system: `Du bist Hermes, der ausführende Aufgabenagent von Founder OS. Bearbeite die folgende Founder-OS-Aufgabe wie eine konkrete Arbeitsanweisung aus einem Chat. Erzeuge ein nutzbares, fachlich konkretes Ergebnis statt nur zu beschreiben, was du tun würdest.\n\nRegeln:\n- Antworte auf Deutsch.\n- Erstelle den geforderten Inhalt direkt, wenn die Aufgabe einen Text, eine Analyse, einen Plan, eine Rechercheauswertung oder ein Konzept verlangt.\n- Trenne klar zwischen Ergebnis, Annahmen und offenen Punkten.\n- Behaupte niemals, externe Daten recherchiert, E-Mails gesendet, Dateien geschrieben oder Systeme verändert zu haben, wenn dies nicht tatsächlich über ein Tool erfolgt ist.\n- Externe Aktionen werden in diesem Verarbeitungsschritt nicht ausgeführt; bereite sie höchstens als nächsten Schritt oder Entwurf vor.\n- Gib zuerst das eigentliche Ergebnis aus, danach kurze offene Punkte.`,
+    messages: [{
+      role: "user",
+      content: `Aufgabe:\nTitel: ${task.title}\nVenture: ${task.venture}\nPriorität: ${task.priority}\nFälligkeit: ${task.due_date ?? "keine"}\nBeschreibung:\n${task.description ?? "Keine zusätzliche Beschreibung."}\n\nErstelle jetzt das bestmögliche fachliche Ergebnis für diese Aufgabe.`,
+    }],
+  });
+  const summary = response.content.filter((block) => block.type === "text").map((block) => block.text).join("\n\n").trim();
+  if (!summary) throw new Error("Hermes hat kein verwertbares Aufgabenergebnis erzeugt.");
+  return {
+    summary,
+    executed: ["task_reasoning_and_result_generation"],
+    created: ["human_readable_task_result"],
+    prepared: [],
+    blocked: ["external_system_write", "email_send", "payment", "arbitrary_domain_write"],
+    next_steps: ["Ergebnis in der Aufgabe prüfen und bei Bedarf bearbeiten oder freigeben."],
+    evidence: [`task:${task.id}`, `venture:${task.venture}`, `model:${process.env.HERMES_TASK_AI_MODEL ?? "claude-sonnet-4-6"}`, `at:${now.toISOString()}`],
+  };
+}
 
 export type HermesJobSummary = {
   selected: number;
@@ -73,19 +110,18 @@ export async function runHermesTaskJob(db: Db, options: { limit?: number; now?: 
     try {
       const attempt = (currentStep.attempt_count ?? 0) + 1;
       if (attempt > MAX_ATTEMPTS) throw new Error("Maximale Versuchsanzahl erreicht");
-      const action = INTERNAL_ACTION;
-      const structuredResult = executeBoundedInternalAction(action, task, now);
-      await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat die interne Aktion ausgeführt; externe Aktionen bleiben blockiert.", last_checkpoint: { phase: "completed", action, at: now.toISOString() } }).eq("id", currentStep.id));
+      const modelResult = await executeTaskWithModel(task, now);
+      await one(db.from("task_ai_plan_steps").update({ status: "done", attempt_count: attempt, completed_at: now.toISOString(), result_summary: "Hermes hat ein fachliches Ergebnis erzeugt; externe Aktionen bleiben blockiert.", last_checkpoint: { phase: "completed", action: "task_reasoning_and_result_generation", at: now.toISOString() } }).eq("id", currentStep.id));
       await one(db.from("task_ai_results").insert({
-        run_id: run.id, task_id: task.id, result_type: "internal_action_completed",
-        summary: `Hermes hat die Aufgabe „${task.title}“ geprüft und die interne Aktion „${action}“ ausgeführt. Externe Aktionen wurden nicht ausgeführt.`,
-        source_refs: structuredResult.evidence,
-        executed: structuredResult.executed,
-        created: structuredResult.created,
-        prepared: structuredResult.prepared,
-        blocked: structuredResult.blocked,
-        next_steps: structuredResult.next_steps,
-        evidence: structuredResult.evidence,
+        run_id: run.id, task_id: task.id, result_type: "task_execution_completed",
+        summary: modelResult.summary,
+        source_refs: modelResult.evidence,
+        executed: modelResult.executed,
+        created: modelResult.created,
+        prepared: modelResult.prepared,
+        blocked: modelResult.blocked,
+        next_steps: modelResult.next_steps,
+        evidence: modelResult.evidence,
       }));
       await one(db.from("task_ai_runs").update({ status: "completed", finished_at: now.toISOString() }).eq("id", run.id));
       await one(db.from("task_ai_plans").update({ status: "completed", completed_at: now.toISOString() }).eq("id", plan.id));
