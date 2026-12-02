@@ -61,17 +61,22 @@ async function createTaskResultDocument(db: Db, task: Task, content: string, now
   const buffer = new TextEncoder().encode(content);
   const upload = await db.storage.from("attachments").upload(storagePath, buffer, { contentType: "text/markdown; charset=utf-8", upsert: false });
   if (upload.error) throw new Error(`Ergebnisdokument konnte nicht gespeichert werden: ${upload.error.message}`);
-  const attachment = await one(db.from("attachments").insert({
-    entity_type: "task",
-    entity_id: task.id,
-    filename,
-    storage_path: storagePath,
-    description: "Von Hermes erzeugtes fachliches Aufgabenergebnis",
-    size_bytes: buffer.byteLength,
-    mime_type: "text/markdown",
-    venture: task.venture,
-  }).select().single());
-  return { attachment, filename };
+  try {
+    const attachment = await one(db.from("attachments").insert({
+      entity_type: "task",
+      entity_id: task.id,
+      filename,
+      storage_path: storagePath,
+      description: "Von Hermes erzeugtes fachliches Aufgabenergebnis",
+      size_bytes: buffer.byteLength,
+      mime_type: "text/markdown",
+      venture: task.venture,
+    }).select().single());
+    return { attachment, filename };
+  } catch (error) {
+    await db.storage.from("attachments").remove([storagePath]);
+    throw error;
+  }
 }
 
 export type HermesJobSummary = {
