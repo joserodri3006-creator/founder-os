@@ -35,51 +35,49 @@ export async function GET() {
     issues.push("NEXT_PUBLIC_SUPABASE_ANON_KEY fehlt in Vercel Environment Variables");
   }
 
-  // --- 2. Supabase Auth Erreichbarkeit (mit apikey, damit kein 401) ---
-  if (url) {
-    try {
-      const res = await fetch(`${url.trim()}/auth/v1/health`, {
+  // --- 2 + 3. Supabase-Erreichbarkeit und Key-Validierung parallel prüfen ---
+  if (url && anonKey) {
+    const [healthResult, settingsResult] = await Promise.allSettled([
+      fetch(`${url}/auth/v1/health`, {
         headers: { apikey: anonKey },
         signal: AbortSignal.timeout(2500),
-      });
+      }),
+      fetch(`${url}/auth/v1/settings`, {
+        headers: { apikey: anonKey },
+        signal: AbortSignal.timeout(2500),
+      }),
+    ]);
+
+    if (healthResult.status === "fulfilled") {
+      const res = healthResult.value;
       if (res.ok || res.status === 401) {
-        // 401 = Auth läuft, aber kein anonymer Zugriff → in Ordnung
         checks.supabase_reachable = { ok: true, detail: `HTTP ${res.status} — Supabase Auth erreichbar` };
       } else {
         checks.supabase_reachable = { ok: false, detail: `HTTP ${res.status} — Supabase möglicherweise pausiert` };
         issues.push(`Supabase antwortet mit ${res.status} — Projekt möglicherweise pausiert (Supabase Dashboard prüfen)`);
       }
-    } catch (e: unknown) {
-      checks.supabase_reachable = { ok: false, detail: `Verbindungsfehler: ${String(e)}` };
+    } else {
+      checks.supabase_reachable = { ok: false, detail: `Verbindungsfehler: ${String(healthResult.reason)}` };
       issues.push("Supabase Auth ist nicht erreichbar — DNS/Netzwerk prüfen");
     }
-  }
 
-  // --- 3. Anon Key Validität gegen Supabase ---
-  if (url && anonKey) {
-    try {
-      // /auth/v1/settings requires a valid apikey header
-      const res = await fetch(`${url}/auth/v1/settings`, {
-        headers: { apikey: anonKey },
-        signal: AbortSignal.timeout(2500),
-      });
+    if (settingsResult.status === "fulfilled") {
+      const res = settingsResult.value;
       if (res.ok) {
         const settings = await res.json();
         checks.anon_key_valid = { ok: true, detail: "Key von Supabase akzeptiert" };
         checks.google_oauth = settings.external?.google?.enabled
           ? { ok: true, detail: "Google OAuth aktiviert in Supabase" }
           : { ok: false, detail: "Google OAuth deaktiviert — in Supabase Auth → Providers aktivieren" };
-        if (!settings.external?.google?.enabled) {
-          issues.push("Google OAuth ist in Supabase deaktiviert");
-        }
+        if (!settings.external?.google?.enabled) issues.push("Google OAuth ist in Supabase deaktiviert");
       } else if (res.status === 401) {
         checks.anon_key_valid = { ok: false, detail: "Key abgelehnt (401) — falscher Key oder für falsches Projekt" };
         issues.push("NEXT_PUBLIC_SUPABASE_ANON_KEY wird von Supabase abgelehnt — Key im Supabase Dashboard neu erstellen und in Vercel aktualisieren");
       } else {
         checks.anon_key_valid = { ok: false, detail: `Unerwarteter Status: ${res.status}` };
       }
-    } catch (e: unknown) {
-      checks.anon_key_valid = { ok: false, detail: `Fehler: ${String(e)}` };
+    } else {
+      checks.anon_key_valid = { ok: false, detail: `Fehler: ${String(settingsResult.reason)}` };
     }
   }
 
