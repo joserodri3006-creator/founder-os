@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 
 export async function GET() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim();
+  const anonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
 
   type CheckResult = { ok: boolean; detail: string };
   const checks: Record<string, CheckResult> = {};
@@ -40,7 +40,7 @@ export async function GET() {
     try {
       const res = await fetch(`${url.trim()}/auth/v1/health`, {
         headers: { apikey: anonKey },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(2500),
       });
       if (res.ok || res.status === 401) {
         // 401 = Auth läuft, aber kein anonymer Zugriff → in Ordnung
@@ -61,7 +61,7 @@ export async function GET() {
       // /auth/v1/settings requires a valid apikey header
       const res = await fetch(`${url}/auth/v1/settings`, {
         headers: { apikey: anonKey },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(2500),
       });
       if (res.ok) {
         const settings = await res.json();

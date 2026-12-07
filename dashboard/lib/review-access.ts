@@ -7,8 +7,8 @@ export type Actor = { id: string; email: string; isFounder: boolean; venture: st
 
 export async function getActor(req: NextRequest): Promise<Actor | null> {
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()!,
     { cookies: { getAll: () => req.cookies.getAll(), setAll: () => {} } }
   );
   const { data: { user } } = await supabase.auth.getUser();
